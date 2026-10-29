@@ -1,0 +1,46 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environments
+venv/
+.venv/
+env/
+ENV/
+
+# PyInstaller / Build outputs (dist contains large .zip / .exe)
+build/
+dist/
+*.spec.bak
+
+# Large Binaries (>100MB cannot be pushed to GitHub)
+bin/*.exe
+bin/ffmpeg.exe
+bin/ffprobe.exe
+
+# Application Runtime Data, Downloads & Caches
+downloads/
+output/
+cache/
+*.log
+*.tmp
+
+# Temporary test images
+test_*.jpg
+test_out*.jpg
+test_new_thumbnail.jpg
+
+# IDE / Editor configs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
