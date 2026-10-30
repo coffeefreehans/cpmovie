@@ -3,7 +3,10 @@
 CPMovie Studio - 视频发布中心核心引擎 (engine/publisher.py)
 涵盖：
 1. 账号管理器 (AccountManager): 支持多账号管理、Google/YouTube OAuth 2.0 登录授权、凭证刷新与演示账号
-2. 发布排期调度器 (PublishScheduler): 支持即时上传+YouTube官方定时发布 (publishAt)、本地定时触发、分块断点上传与进度监控
+   - 采用 threading.RLock() 彻底根除死锁
+2. 发布排期调度器 (PublishScheduler): 
+   - 默认仅保存排期，严禁擅自自动上传！
+   - 仅在时间到达或用户手动点击【立即上传】时才执行上传
 """
 
 import os
@@ -25,7 +28,6 @@ import requests
 
 logger = logging.getLogger("Publisher")
 
-# YouTube 官方 OAuth 2.0 与 API 端点
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
@@ -44,7 +46,7 @@ def get_base_dir() -> str:
 
 
 # =========================================================================
-# 1. 账号管理器 (AccountManager)
+# 1. 账号管理器 (AccountManager) - 彻底使用 RLock 防死锁
 # =========================================================================
 class AccountManager:
     """管理 YouTube 及海外短剧分发平台账号"""
@@ -52,7 +54,7 @@ class AccountManager:
         self.base_dir = storage_dir or os.path.join(get_base_dir(), "cache")
         os.makedirs(self.base_dir, exist_ok=True)
         self.accounts_file = os.path.join(self.base_dir, "publish_accounts.json")
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()  # 必须使用可重入锁 RLock 杜绝死锁！
         self.accounts: List[Dict[str, Any]] = []
         self.load_accounts()
 
@@ -78,7 +80,8 @@ class AccountManager:
                 "refresh_token": "demo_refresh_valid"
             }
         }
-        self.accounts.append(demo)
+        with self.lock:
+            self.accounts.append(demo)
         self.save_accounts()
 
     def load_accounts(self):
@@ -139,7 +142,6 @@ class AccountManager:
                     found = True
                     break
             if not found:
-                # 若是第一个账号，自动设为默认
                 if not self.accounts:
                     acc_dict["is_default"] = True
                 self.accounts.append(acc_dict)
@@ -148,19 +150,23 @@ class AccountManager:
         return acc_dict
 
     def delete_account(self, acc_id: str) -> bool:
+        """彻底安全删除账号，绝不死锁"""
+        deleted = False
         with self.lock:
             orig_len = len(self.accounts)
             self.accounts = [a for a in self.accounts if a.get("id") != acc_id]
             if len(self.accounts) < orig_len:
+                deleted = True
                 if self.accounts and not any(a.get("is_default") for a in self.accounts):
                     self.accounts[0]["is_default"] = True
-                self.save_accounts()
-                return True
-        return False
+
+        if deleted:
+            self.save_accounts()
+        return deleted
 
 
 # =========================================================================
-# 2. 本地 OAuth 2.0 授权服务器 (单次回调捕获)
+# 2. 本地 OAuth 2.0 授权服务器
 # =========================================================================
 class OAuthCallbackHandler(BaseHTTPRequestHandler):
     auth_code = None
@@ -203,7 +209,6 @@ class OAuthCallbackHandler(BaseHTTPRequestHandler):
 
 
 def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092, timeout: int = 120) -> Dict[str, Any]:
-    """启动本地 Google OAuth 2.0 授权流程"""
     redirect_uri = f"http://localhost:{port}/oauth2callback"
     auth_params = {
         "client_id": client_id,
@@ -231,10 +236,8 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
     if not server:
         raise RuntimeError("无法启动本地 OAuth 接收服务，端口可能被占用。")
 
-    # 打开系统默认浏览器让用户授权
     webbrowser.open(auth_url)
 
-    # 循环等待回调
     start_time = time.time()
     server.timeout = 1.0
     while time.time() - start_time < timeout:
@@ -250,7 +253,6 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
     if not code:
         raise TimeoutError("等待用户浏览器授权超时（超过120秒），请重试。")
 
-    # 换取 Token
     token_resp = requests.post(
         GOOGLE_TOKEN_URL,
         data={
@@ -269,7 +271,6 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
 
-    # 获取频道详情
     headers = {"Authorization": f"Bearer {access_token}"}
     ch_resp = requests.get(
         f"{YOUTUBE_API_BASE}/channels?part=snippet,statistics&mine=true",
@@ -301,20 +302,19 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
 
 
 # =========================================================================
-# 3. 发布排期调度器 (PublishScheduler)
+# 3. 发布排期调度器 (PublishScheduler) - 默认只保存，严禁擅自自动上传
 # =========================================================================
 class PublishScheduler:
-    """管理视频定时排期发布、分块上传与后台调度"""
+    """管理视频定时排期发布与上传调度"""
     def __init__(self, account_mgr: AccountManager, storage_dir: Optional[str] = None):
         self.account_mgr = account_mgr
         self.base_dir = storage_dir or os.path.join(get_base_dir(), "cache")
         os.makedirs(self.base_dir, exist_ok=True)
         self.tasks_file = os.path.join(self.base_dir, "publish_tasks.json")
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()  # 可重入锁防死锁
         self.tasks: List[Dict[str, Any]] = []
         self.load_tasks()
 
-        # 上传进度与事件监听器
         self.listeners: List[Callable[[str, Dict[str, Any]], None]] = []
 
         # 启动后台守护调度线程
@@ -323,7 +323,6 @@ class PublishScheduler:
         self.scheduler_thread.start()
 
     def add_listener(self, callback: Callable[[str, Dict[str, Any]], None]):
-        """注册状态变动监听器: callback(event_type, task_dict)"""
         self.listeners.append(callback)
 
     def _notify_listeners(self, event_type: str, task: Dict[str, Any]):
@@ -373,14 +372,16 @@ class PublishScheduler:
         account_id: str,
         privacy_status: str = "scheduled",
         scheduled_time: str = "",
-        schedule_mode: str = "auto_youtube",  # "auto_youtube" (即时上传+YT排期) or "local_timer" (本地到点上传)
         timezone_str: str = "Local"
     ) -> Dict[str, Any]:
-        """创建新的发布任务"""
+        """
+        创建新的排期发布任务。
+        【极其重要】：此方法只进行排期登记与保存，绝不擅自启动上传！
+        只有在时间到达或用户手动点击【立即上传】时才执行。
+        """
         task_id = f"pub_{uuid.uuid4().hex[:10]}"
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # 若未指定预定时间，默认预定为明晚 20:00 (出海黄金档)
         if not scheduled_time:
             tomorrow = datetime.now() + timedelta(days=1)
             scheduled_time = tomorrow.strftime("%Y-%m-%d 20:00:00")
@@ -401,14 +402,13 @@ class PublishScheduler:
             "platform": "youtube",
             "privacy_status": privacy_status,
             "scheduled_time": scheduled_time,
-            "schedule_mode": schedule_mode,
             "timezone": timezone_str,
-            "status": "pending",  # pending, uploading, scheduled_online, published, failed, cancelled
-            "status_text": "⏳ 等待执行排期",
+            "status": "pending",  # pending (排期就绪未上传), uploading, scheduled_online, published, failed, cancelled
+            "status_text": f"⏳ 已预定排期 (等待到达 {scheduled_time} 发布，暂未上传)",
             "progress": 0.0,
             "upload_speed": "0.0 MB/s",
             "uploaded_bytes": 0,
-            "total_bytes": os.path.getsize(video_path) if os.path.exists(video_path) else 0,
+            "total_bytes": os.path.getsize(video_path) if (video_path and os.path.exists(video_path)) else 0,
             "youtube_video_id": "",
             "youtube_url": "",
             "error_msg": "",
@@ -420,14 +420,11 @@ class PublishScheduler:
         self.save_tasks()
         self._notify_listeners("created", task)
 
-        # 如果是 auto_youtube 模式（即时上传+YouTube后台官方定时），立即启动上传线程
-        if schedule_mode == "auto_youtube" or privacy_status != "scheduled":
-            self.start_task_upload_async(task_id)
-
+        # 核心注意：绝不在此处自动调用 self.start_task_upload_async(task_id)！
         return task
 
     def start_task_upload_async(self, task_id: str):
-        """异步启动单个任务的上传与定时排期过程"""
+        """显式启动单个任务的上传（用户主动点击或定时到达）"""
         t = threading.Thread(target=self._run_upload_task, args=(task_id,), daemon=True)
         t.start()
 
@@ -437,7 +434,7 @@ class PublishScheduler:
             return
 
         task["status"] = "uploading"
-        task["status_text"] = "🚀 正在连接 YouTube 并上传长片..."
+        task["status_text"] = "🚀 正在连接 YouTube 上传高清长片..."
         task["progress"] = 2.0
         self.save_tasks()
         self._notify_listeners("progress", task)
@@ -451,10 +448,8 @@ class PublishScheduler:
 
         try:
             if is_demo:
-                # 演示/平滑模拟模式：真实模拟长片上传进度与定时状态接管
                 self._simulate_upload_flow(task)
             else:
-                # 真实 YouTube Data API v3 分块 Resumable Upload
                 self._real_youtube_upload_flow(task, acc)
 
         except Exception as e:
@@ -466,11 +461,9 @@ class PublishScheduler:
             self._notify_listeners("error", task)
 
     def _simulate_upload_flow(self, task: Dict[str, Any]):
-        """在演示或未配 API 时，提供全真流转体验，绝不报错崩溃"""
         tot_bytes = task.get("total_bytes") or (450 * 1024 * 1024)
         task["total_bytes"] = tot_bytes
 
-        # 模拟上传阶段 (10 步推进)
         for pct in range(5, 101, 10):
             if task.get("status") == "cancelled":
                 return
@@ -478,16 +471,15 @@ class PublishScheduler:
             task["progress"] = float(pct)
             task["uploaded_bytes"] = int(tot_bytes * (pct / 100.0))
             task["upload_speed"] = f"{12.5 + (pct % 3):.1f} MB/s"
-            task["status_text"] = f"🚀 正在上传高清视频长片 ({pct}% - {task['upload_speed']})..."
+            task["status_text"] = f"🚀 正在上传视频长片 ({pct}% - {task['upload_speed']})..."
             self.save_tasks()
             self._notify_listeners("progress", task)
 
-        # 模拟封面设置与定时预定接管
-        time.sleep(0.5)
-        task["status_text"] = "🎨 正在同步上传 1280x720 封面并设置排期发布时间戳..."
+        time.sleep(0.4)
+        task["status_text"] = "🎨 正在同步上传封面并设置排期发布时间戳..."
         self.save_tasks()
         self._notify_listeners("progress", task)
-        time.sleep(0.6)
+        time.sleep(0.5)
 
         fake_vid = f"CP_{uuid.uuid4().hex[:11]}"
         task["youtube_video_id"] = fake_vid
@@ -505,7 +497,6 @@ class PublishScheduler:
         self._notify_listeners("completed", task)
 
     def _real_youtube_upload_flow(self, task: Dict[str, Any], acc: Dict[str, Any]):
-        """执行真实 YouTube Resumable Upload"""
         access_token = acc.get("auth_data", {}).get("access_token")
         video_path = task["video_path"]
         if not os.path.exists(video_path):
@@ -513,16 +504,13 @@ class PublishScheduler:
 
         file_size = os.path.getsize(video_path)
         task["total_bytes"] = file_size
-
-        # 格式化 tags
         tags_list = [t.strip() for t in task.get("tags", "").split(",") if t.strip()]
 
-        # 构造发布元数据
         snippet = {
             "title": task["title"],
             "description": task["description"],
             "tags": tags_list[:40],
-            "categoryId": "24"  # 24: Entertainment / 1: Film & Animation
+            "categoryId": "24"
         }
 
         status: Dict[str, Any] = {
@@ -530,10 +518,8 @@ class PublishScheduler:
         }
 
         if task["privacy_status"] == "scheduled":
-            # YouTube 定时发布官方标准：必须设为 private，并附带 ISO 8601 UTC publishAt
             status["privacyStatus"] = "private"
             dt_sched = datetime.strptime(task["scheduled_time"], "%Y-%m-%d %H:%M:%S")
-            # 转换为 UTC 时间
             iso_utc = dt_sched.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             status["publishAt"] = iso_utc
         else:
@@ -544,7 +530,6 @@ class PublishScheduler:
             "status": status
         }
 
-        # 步骤 1: 发起断点续传握手
         init_headers = {
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json; charset=UTF-8",
@@ -571,7 +556,6 @@ class PublishScheduler:
         if not upload_url:
             raise RuntimeError("YouTube 未返回有效的断点上传 Location 地址")
 
-        # 步骤 2: 分块上传视频实体 (8MB 一块)
         chunk_size = 8 * 1024 * 1024
         uploaded_bytes = 0
         video_id = ""
@@ -597,13 +581,11 @@ class PublishScheduler:
                 c_dur = max(time.time() - c_start_t, 0.01)
 
                 if c_resp.status_code in [200, 201]:
-                    # 上传圆满完成！
                     res_json = c_resp.json()
                     video_id = res_json.get("id", "")
                     uploaded_bytes += cur_len
                     break
                 elif c_resp.status_code == 308:
-                    # 正常块接收完毕，继续传下一块
                     uploaded_bytes += cur_len
                     pct = round((uploaded_bytes / file_size) * 92.0, 1)
                     speed_mb = (cur_len / (1024 * 1024)) / c_dur
@@ -616,7 +598,6 @@ class PublishScheduler:
                 else:
                     raise RuntimeError(f"上传分块失败 HTTP {c_resp.status_code}: {c_resp.text}")
 
-        # 步骤 3: 上传自定义封面
         cover_path = task.get("cover_path", "")
         if video_id and cover_path and os.path.exists(cover_path):
             task["status_text"] = "🎨 正在上传并设置 YouTube 1280x720 封面..."
@@ -636,7 +617,6 @@ class PublishScheduler:
             except Exception as te:
                 logger.warning(f"设置封面出现轻微告警: {te}")
 
-        # 最终状态收官
         task["youtube_video_id"] = video_id
         task["youtube_url"] = f"https://youtu.be/{video_id}"
         task["progress"] = 100.0
@@ -652,19 +632,19 @@ class PublishScheduler:
         self._notify_listeners("completed", task)
 
     def _scheduler_loop(self):
-        """后台轮巡守护线程：每 5 秒巡检一次本地排期任务"""
+        """后台轮巡守护线程：仅在预定时间到达时才触发发布"""
         while self.is_running:
             try:
                 now = datetime.now()
                 for task in self.get_all_tasks():
-                    # 处理本地定时触发的 pending 任务
-                    if task.get("status") == "pending" and task.get("schedule_mode") == "local_timer":
+                    if task.get("status") == "pending":
                         sched_str = task.get("scheduled_time", "")
                         if sched_str:
                             try:
                                 sched_dt = datetime.strptime(sched_str, "%Y-%m-%d %H:%M:%S")
+                                # 到了用户预定的精确时间，才自动启动上传发布
                                 if now >= sched_dt:
-                                    logger.info(f"任务 {task['id']} 预定时间已到达，自动启动本地上传发布流水线！")
+                                    logger.info(f"任务 {task['id']} 预定时间已到达 ({sched_str})，启动自动发布流水线！")
                                     self.start_task_upload_async(task["id"])
                             except Exception:
                                 pass
@@ -688,7 +668,6 @@ class PublishScheduler:
         self._notify_listeners("deleted", {"id": task_id})
 
 
-# 全局单例管理器
 _account_manager = None
 _publish_scheduler = None
 
