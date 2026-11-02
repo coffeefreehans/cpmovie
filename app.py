@@ -753,10 +753,28 @@ class CPMovieApp(ctk.CTk):
         self.entry_badge.insert(0, badge)
 
         self.entry_sub_title.delete(0, "end")
-        self.entry_sub_title.insert(0, "THE LEGEND RETURNS · AWAKEN")
+        self.entry_sub_title.insert(0, "")
 
         if hasattr(self, "combo_bg_style"):
-            self.combo_bg_style.set("crimson_war (🔥 逆袭修罗战神 · 猩红烈焰)")
+            t = self.current_drama_title or ""
+            if any(k in t for k in ["娇娘", "首辅", "王妃", "医妃", "皇后", "陛下", "国风", "锦绣", "庶女", "嫡女"]):
+                self.combo_bg_style.set("guofeng_ink (🏮 国风古装宫廷 · 典雅朱墨)")
+                if hasattr(self, "combo_badge_style"):
+                    self.combo_badge_style.set("国风朱砂金边腰带 (古风宫廷专用)")
+                if hasattr(self, "combo_thumb_genre"):
+                    self.combo_thumb_genre.set("现代甜宠")
+            elif any(k in t for k in ["修仙", "神皇", "仙尊", "老魔", "长生", "九天", "逆天", "太古"]):
+                self.combo_bg_style.set("cinema_gold (👑 顶级豪门盛宴 · 璀璨暗金)")
+                if hasattr(self, "combo_thumb_genre"):
+                    self.combo_thumb_genre.set("修仙玄幻")
+            elif any(k in t for k in ["战神", "修罗", "龙王", "兵王", "归来", "无敌"]):
+                self.combo_bg_style.set("crimson_war (🔥 逆袭热血战神 · 猩红烈焰)")
+                if hasattr(self, "combo_badge_style"):
+                    self.combo_badge_style.set("YouTube 官方高光红 (经典爆款 · 极高点击)")
+            else:
+                self.combo_bg_style.set("poster_blur (🎬 原片电影感弥散 · 智能自适应)")
+                if hasattr(self, "combo_badge_style"):
+                    self.combo_badge_style.set("YouTube 官方高光红 (经典爆款 · 极高点击)")
 
         series_id = self.current_drama_id
         cutout_cache = os.path.join(self.lib_cache_dir, f"{series_id}_cutout.png") if series_id else ""
@@ -3067,14 +3085,10 @@ class CPMovieApp(ctk.CTk):
         norm = bool(self.sw_norm.get())
 
         if mode == "direct_copy":
-            if speed != 1.0 or crop > 0:
-                # 提示用户流复制不能改速，如需改速自动无损切换为转码模式
-                self.show_toast("ℹ️ 检测到变速/裁切设置，已智能启用硬件加速转码合并", color="#38bdf8")
-                mode = "transcode"
-            else:
-                speed = 1.0
-                crop = 0.0
-                norm = False
+            # 极速无损合并保证纯流复制秒级完成，杜绝不必要的转码
+            speed = 1.0
+            crop = 0.0
+            norm = False
 
         threading.Thread(target=self._run_merge_thread, args=(out_file, mode, speed, crop, norm), daemon=True).start()
 
@@ -3163,193 +3177,318 @@ class CPMovieApp(ctk.CTk):
             os.startfile(self.default_output_dir)
 
     # =========================================================================
-    # 模块 4: 仿香香漫剧 1280x720 封面工坊
+    # 模块 4: 对标 YouTube 头部爆款 1280x720 工业级封面工坊 (完全重构版)
     # =========================================================================
     def _init_page_thumb(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["thumb"] = page
 
+        # 状态变量初始化
+        self.current_char_side = "right"         # 默认立绘靠右，标题靠左 (出海经典构图)
+        self.current_badge_style = "youtube_red" # 默认 YouTube 官方高光红
+        self.current_title_color = "gold_white"  # 默认 爆款璀璨暗金 (金+白)
+
         box = ctk.CTkFrame(page, fg_color="transparent")
         box.pack(fill="both", expand=True)
 
-        ctrl_frame = ctk.CTkScrollableFrame(box, width=420, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
+        # ---------------------------------------------------------------------
+        # 左侧控制面板 (宽度 460px，宽敞整洁、卡片式结构化)
+        # ---------------------------------------------------------------------
+        ctrl_frame = ctk.CTkScrollableFrame(
+            box, width=460, fg_color=COLOR_CARD, corner_radius=12,
+            border_width=1, border_color=COLOR_BORDER
+        )
         ctrl_frame.pack(side="left", fill="both", padx=(0, 10))
 
-        ctk.CTkLabel(ctrl_frame, text="🎨 爆款封面排版参数", font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=16, pady=(14, 8))
+        # 头部标题与短剧联动条
+        header_bar = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#312e81")
+        header_bar.pack(fill="x", padx=14, pady=(12, 8))
 
-        # 短剧专属关联条
-        thumb_drama_bar = ctk.CTkFrame(ctrl_frame, fg_color="#181820", corner_radius=6)
-        thumb_drama_bar.pack(fill="x", padx=16, pady=(0, 8))
-        thumb_d_in = ctk.CTkFrame(thumb_drama_bar, fg_color="transparent")
-        thumb_d_in.pack(fill="x", padx=10, pady=5)
+        hb_inner = ctk.CTkFrame(header_bar, fg_color="transparent")
+        hb_inner.pack(fill="x", padx=12, pady=8)
 
         self.thumb_drama_lbl = ctk.CTkLabel(
-            thumb_d_in, text=f"📺 关联短剧: 《{self.current_drama_title or '未选定'}》",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color="#38bdf8"
+            hb_inner,
+            text=f"📺 关联短剧: 《{self.current_drama_title or '未选定'}》",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color="#38bdf8"
         )
         self.thumb_drama_lbl.pack(side="left")
 
         self.combo_thumb_drama = ctk.CTkOptionMenu(
-            thumb_d_in, values=["未选定短剧"], width=140, height=26,
+            hb_inner, values=["未选定短剧"], width=150, height=26,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             command=self._on_thumb_select_drama
         )
         self.combo_thumb_drama.pack(side="right")
 
-        # 主角立绘
-        btn_box = ctk.CTkFrame(ctrl_frame, fg_color="transparent")
-        btn_box.pack(fill="x", padx=16, pady=4)
-        ctk.CTkButton(btn_box, text="🖼️ 选择主角原图", height=30, fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=self._on_load_char_img).pack(side="left", fill="x", expand=True, padx=(0, 4))
-        ctk.CTkButton(btn_box, text="🤖 一键AI抠图", height=30, fg_color="#334155", hover_color="#475569", command=self._on_rembg_char).pack(side="left", fill="x", expand=True, padx=(4, 0))
+        # ---------------------------------------------------------------------
+        # 卡片 1: 🎭 画面主体与 16:9 背景
+        # ---------------------------------------------------------------------
+        sec1 = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        sec1.pack(fill="x", padx=14, pady=6)
 
-        self.lbl_char_status = ctk.CTkLabel(ctrl_frame, text="未载入立绘原图", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED)
-        self.lbl_char_status.pack(anchor="w", padx=16, pady=1)
+        ctk.CTkLabel(
+            sec1, text="🎭 画面主体与场景背景",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color="#c7d2fe"
+        ).pack(anchor="w", padx=12, pady=(10, 6))
 
-        # 🤖 AI 电影级 16:9 背景生成面板 (对标 YouTube 头部爆款大号)
-        ai_bg_box = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#3730a3")
-        ai_bg_box.pack(fill="x", padx=16, pady=(6, 10))
+        # 角色立绘控制行
+        r_char_act = ctk.CTkFrame(sec1, fg_color="transparent")
+        r_char_act.pack(fill="x", padx=12, pady=3)
 
-        r_ai_h = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
-        r_ai_h.pack(fill="x", padx=10, pady=(6, 2))
-        ctk.CTkLabel(r_ai_h, text="🤖 AI 16:9 场景背景直出 (爆款大片感)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color="#a5b4fc").pack(side="left")
+        ctk.CTkButton(
+            r_char_act, text="🖼️ 更换立绘原图", height=30,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#334155", hover_color="#475569",
+            command=self._on_load_char_img
+        ).pack(side="left", fill="x", expand=True, padx=(0, 4))
 
-        self.lbl_thumb_ai_status = ctk.CTkLabel(ai_bg_box, text="", font=ctk.CTkFont(family=FONT_FAMILY, size=10), anchor="w")
-        self.lbl_thumb_ai_status.pack(fill="x", padx=10, pady=(0, 4))
-        self._update_thumb_ai_status_label()
+        ctk.CTkButton(
+            r_char_act, text="🤖 一键AI抠图", height=30,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#4f46e5", hover_color="#4338ca",
+            command=self._on_rembg_char
+        ).pack(side="left", fill="x", expand=True, padx=(4, 0))
 
-        # 题材选择
-        r_genre = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
-        r_genre.pack(fill="x", padx=10, pady=2)
-        ctk.CTkLabel(r_genre, text="题材预设:", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB).pack(side="left")
+        # 角色站位开关 (靠左 / 靠右)
+        r_char_pos = ctk.CTkFrame(sec1, fg_color="transparent")
+        r_char_pos.pack(fill="x", padx=12, pady=4)
+
+        ctk.CTkLabel(
+            r_char_pos, text="角色画面站位:",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB
+        ).pack(side="left")
+
+        self.seg_char_side = ctk.CTkSegmentedButton(
+            r_char_pos, values=["👈 角色在左", "角色在右 👉 (推荐)"],
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_change_char_side
+        )
+        self.seg_char_side.set("角色在右 👉 (推荐)")
+        self.seg_char_side.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+        self.lbl_char_status = ctk.CTkLabel(
+            sec1, text="未载入立绘原图", font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        )
+        self.lbl_char_status.pack(fill="x", padx=12, pady=(0, 6))
+
+        # 场景背景选择模式
+        ctk.CTkLabel(
+            sec1, text="16:9 背景场景模式:",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", padx=12, pady=(4, 2))
+
+        self.combo_bg_style = ctk.CTkOptionMenu(
+            sec1,
+            values=[
+                "poster_blur (🎬 原片电影感弥散 · 智能自适应)",
+                "cinema_gold (👑 顶级豪门盛宴 · 璀璨暗金)",
+                "guofeng_ink (🏮 国风古装宫廷 · 典雅朱墨)",
+                "crimson_war (🔥 逆袭热血战神 · 猩红烈焰)",
+                "dark_theater (🎭 都市悬疑商战 · 幽深暗夜)",
+                "purple_romance (💜 现代豪门甜宠 · 极光幻紫)"
+            ],
+            height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_change_bg_style
+        )
+        self.combo_bg_style.set("poster_blur (🎬 原片电影感弥散 · 智能自适应)")
+        self.combo_bg_style.pack(fill="x", padx=12, pady=(0, 6))
+
+        # 🤖 AI 16:9 背景独立直出控制面板
+        ai_panel = ctk.CTkFrame(sec1, fg_color="#181822", corner_radius=6, border_width=1, border_color="#3730a3")
+        ai_panel.pack(fill="x", padx=12, pady=(2, 10))
+
+        r_ai_top = ctk.CTkFrame(ai_panel, fg_color="transparent")
+        r_ai_top.pack(fill="x", padx=10, pady=(6, 2))
+
+        ctk.CTkLabel(
+            r_ai_top, text="🤖 AI 16:9 场景背景直出",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            text_color="#a5b4fc"
+        ).pack(side="left")
+
         genre_keys = list(GENRE_PROMPTS.keys())
         self.combo_thumb_genre = ctk.CTkOptionMenu(
-            r_genre, values=genre_keys, height=24, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            r_ai_top, values=genre_keys, width=110, height=22,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             command=self._on_thumb_genre_changed
         )
-        self.combo_thumb_genre.set("修仙玄幻")
-        self.combo_thumb_genre.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        self.combo_thumb_genre.set("古风言情" if "古风言情" in genre_keys else genre_keys[0])
+        self.combo_thumb_genre.pack(side="right")
 
-        # 提示词微调与快速复制栏
-        r_p_row = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
-        r_p_row.pack(fill="x", padx=10, pady=3)
         self.entry_thumb_prompt = ctk.CTkEntry(
-            r_p_row, height=28, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-            placeholder_text="可选微调提示词 (如: 仙侠云海、霓虹暗夜)..."
+            ai_panel, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            placeholder_text="场景微调词 (选填，留空使用题材标准英文词)..."
         )
-        self.entry_thumb_prompt.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self.entry_thumb_prompt.pack(fill="x", padx=10, pady=3)
 
-        self.btn_copy_thumb_prompt = ctk.CTkButton(
-            r_p_row, text="📋 复制生图提示词", width=116, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
-            fg_color="#0284c7", hover_color="#0369a1",
-            command=self._on_copy_thumb_prompt
-        )
-        self.btn_copy_thumb_prompt.pack(side="left", padx=(0, 4))
+        r_ai_btns = ctk.CTkFrame(ai_panel, fg_color="transparent")
+        r_ai_btns.pack(fill="x", padx=10, pady=(2, 6))
 
-        self.btn_view_thumb_prompt = ctk.CTkButton(
-            r_p_row, text="👁️ 查看", width=46, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-            fg_color="#334155", hover_color="#475569",
-            command=self._on_view_full_prompt_dialog
-        )
-        self.btn_view_thumb_prompt.pack(side="left")
-
-        # 操作按钮行
-        r_ai_btns = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
-        r_ai_btns.pack(fill="x", padx=10, pady=(4, 6))
         self.btn_gen_ai_bg = ctk.CTkButton(
-            r_ai_btns, text="🤖 一键 AI 生成 16:9 背景", height=28,
+            r_ai_btns, text="🤖 AI 生成 16:9 背景", height=26,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
             fg_color="#6366f1", hover_color="#4f46e5",
             command=self._on_generate_ai_bg
         )
         self.btn_gen_ai_bg.pack(side="left", fill="x", expand=True, padx=(0, 4))
 
-        ctk.CTkButton(
-            r_ai_btns, text="🖼️ 本地背景", width=75, height=28,
+        self.btn_copy_thumb_prompt = ctk.CTkButton(
+            r_ai_btns, text="📋 复制提示词", width=90, height=26,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-            fg_color="#334155", hover_color="#475569",
-            command=self._on_import_local_bg
-        ).pack(side="left", padx=(0, 4))
+            fg_color="#0284c7", hover_color="#0369a1",
+            command=self._on_copy_thumb_prompt
+        )
+        self.btn_copy_thumb_prompt.pack(side="left", padx=(0, 4))
 
         ctk.CTkButton(
-            r_ai_btns, text="重置", width=42, height=28,
+            r_ai_btns, text="本地背景", width=62, height=26,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             fg_color="#27272a", hover_color="#3f3f46",
-            command=self._on_clear_ai_bg
+            command=self._on_import_local_bg
         ).pack(side="left")
 
-        ctk.CTkLabel(ctrl_frame, text="主标题 (中文或大字):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=16, pady=(4, 2))
-        self.entry_main_title = ctk.CTkEntry(ctrl_frame, height=28)
-        self.entry_main_title.insert(0, "九天神皇")
-        self.entry_main_title.pack(fill="x", padx=16, pady=(0, 4))
+        # ---------------------------------------------------------------------
+        # 卡片 2: ✍️ 爆款文案与排版 (对标 YouTube 截图核心)
+        # ---------------------------------------------------------------------
+        sec2 = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        sec2.pack(fill="x", padx=14, pady=6)
 
-        ctk.CTkLabel(ctrl_frame, text="副标题 (英文爽点 Hook):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=16, pady=(4, 2))
-        self.entry_sub_title = ctk.CTkEntry(ctrl_frame, height=28)
-        self.entry_sub_title.insert(0, "AWAKEN SSS-RANK SYSTEM")
-        self.entry_sub_title.pack(fill="x", padx=16, pady=(0, 4))
+        ctk.CTkLabel(
+            sec2, text="✍️ 爆款文字与核心腰带",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color="#c7d2fe"
+        ).pack(anchor="w", padx=12, pady=(10, 6))
 
-        ctk.CTkLabel(ctrl_frame, text="爆款合集腰带文本 (对标 YouTube 截图):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=16, pady=(4, 2))
-        self.entry_badge = ctk.CTkEntry(ctrl_frame, height=28)
-        self.entry_badge.insert(0, "1-80 纯享合集")
-        self.entry_badge.pack(fill="x", padx=16, pady=(0, 6))
+        # 主标题
+        ctk.CTkLabel(sec2, text="短剧主标题 (艺术大字):", font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=12, pady=(2, 2))
+        self.entry_main_title = ctk.CTkEntry(sec2, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"))
+        self.entry_main_title.insert(0, "首辅娇娘")
+        self.entry_main_title.pack(fill="x", padx=12, pady=(0, 4))
+        self.entry_main_title.bind("<KeyRelease>", lambda e: self._on_generate_thumbnail())
 
-        # 4K 金标开关
+        # 标题配色方案
+        r_title_col = ctk.CTkFrame(sec2, fg_color="transparent")
+        r_title_col.pack(fill="x", padx=12, pady=2)
+        ctk.CTkLabel(r_title_col, text="主标配色方案:", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.combo_title_color = ctk.CTkOptionMenu(
+            r_title_col,
+            values=[
+                "✨ 爆款璀璨暗金 (黄金+纯白 双色撞色)",
+                "🔥 逆袭热血赤金 (朱红+亮金 双色撞色)",
+                "💎 炫彩冰蓝纯白 (冰蓝+白金)",
+                "🌸 现代豪门甜宠 (樱粉+白金)"
+            ],
+            height=24, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_change_title_color
+        )
+        self.combo_title_color.set("✨ 爆款璀璨暗金 (黄金+纯白 双色撞色)")
+        self.combo_title_color.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+        # 爆款合集腰带 (核心视觉符号，紧贴标题下方)
+        ctk.CTkLabel(
+            sec2, text="爆款合集腰带 (对标 YouTube 截图核心标牌):",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            text_color="#f59e0b"
+        ).pack(anchor="w", padx=12, pady=(6, 2))
+
+        self.entry_badge = ctk.CTkEntry(sec2, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"))
+        self.entry_badge.insert(0, "1-69 纯享合集")
+        self.entry_badge.pack(fill="x", padx=12, pady=(0, 4))
+        self.entry_badge.bind("<KeyRelease>", lambda e: self._on_generate_thumbnail())
+
+        r_badge_sty = ctk.CTkFrame(sec2, fg_color="transparent")
+        r_badge_sty.pack(fill="x", padx=12, pady=2)
+        ctk.CTkLabel(r_badge_sty, text="腰带款式:", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.combo_badge_style = ctk.CTkOptionMenu(
+            r_badge_sty,
+            values=[
+                "YouTube 官方高光红 (经典爆款 · 极高点击)",
+                "黑金至尊高光腰带 (奢华高级感)",
+                "国风朱砂金边腰带 (古风宫廷专用)"
+            ],
+            height=24, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_change_badge_style
+        )
+        self.combo_badge_style.set("YouTube 官方高光红 (经典爆款 · 极高点击)")
+        self.combo_badge_style.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+        # 看点副标 (选填，留空则不显示，绝不塞垃圾假洋文)
+        ctk.CTkLabel(
+            sec2, text="看点副标 (选填，留空则不显示):",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", padx=12, pady=(6, 2))
+
+        self.entry_sub_title = ctk.CTkEntry(
+            sec2, height=28, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="选填 (如: 全程高能一口气看完 / 4K无删减)"
+        )
+        self.entry_sub_title.insert(0, "")
+        self.entry_sub_title.pack(fill="x", padx=12, pady=(0, 6))
+        self.entry_sub_title.bind("<KeyRelease>", lambda e: self._on_generate_thumbnail())
+
+        # 4K 金标
         self.sw_4k_badge = ctk.CTkCheckBox(
-            ctrl_frame, text="启用右上角 4K ULTRA HD 金属金标",
+            sec2, text="启用右上角 4K ULTRA HD 金属立体金标",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             text_color="#facc15",
             command=self._on_generate_thumbnail
         )
         self.sw_4k_badge.select()
-        self.sw_4k_badge.pack(anchor="w", padx=16, pady=(2, 6))
+        self.sw_4k_badge.pack(anchor="w", padx=12, pady=(2, 10))
 
-        ctk.CTkLabel(ctrl_frame, text="视觉质感背景风格 (未用 AI 背景时生效):", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=16, pady=(2, 2))
-        self.combo_bg_style = ctk.CTkOptionMenu(
-            ctrl_frame, 
-            values=[
-                "crimson_war (🔥 逆袭修罗战神 · 猩红烈焰)",
-                "cinema_gold (👑 顶级豪门盛宴 · 璀璨暗金)",
-                "dark_theater (🎭 都市悬疑商战 · 幽深暗夜)",
-                "purple_romance (💜 现代豪门甜宠 · 极光幻紫)",
-                "poster_blur (🎬 原片电影感弥散 · 智能自适应)"
-            ],
-            height=28
-        )
-        self.combo_bg_style.set("crimson_war (🔥 逆袭修罗战神 · 猩红烈焰)")
-        self.combo_bg_style.pack(fill="x", padx=16, pady=(0, 10))
+        # ---------------------------------------------------------------------
+        # 卡片 3: 🚀 导出与材料包交付 (醒目大按钮，布局清晰)
+        # ---------------------------------------------------------------------
+        sec3 = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        sec3.pack(fill="x", padx=14, pady=6)
 
-        ctk.CTkButton(ctrl_frame, text="✨ 立即渲染生成封面", height=36, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=self._on_generate_thumbnail).pack(fill="x", padx=16, pady=4)
-        ctk.CTkButton(ctrl_frame, text="💾 导出 YouTube 1280x720 封面", height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, command=self._on_save_thumbnail).pack(fill="x", padx=16, pady=5)
-        self.btn_open_saved_thumb = ctk.CTkButton(ctrl_frame, text="📂 打开已导出封面", height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#1e293b", hover_color="#334155", command=self._on_open_saved_thumb)
-
-        self.btn_export_materials = ctk.CTkButton(
-            ctrl_frame,
-            text="📦 一键导出全套材料包 (图片+提示词)",
-            height=38,
+        ctk.CTkLabel(
+            sec3, text="🚀 导出与材料包交付",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color="#d97706", hover_color="#b45309",
-            command=self._on_export_thumbnail_materials
-        )
-        self.btn_export_materials.pack(fill="x", padx=16, pady=5)
+            text_color="#c7d2fe"
+        ).pack(anchor="w", padx=12, pady=(10, 6))
 
-        self.btn_open_materials = ctk.CTkButton(
-            ctrl_frame,
-            text="📂 打开封面材料包文件夹",
-            height=30,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+        # 核心主操作大按钮
+        ctk.CTkButton(
+            sec3, text="💾 导出 YouTube 1280x720 封面",
+            height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color="#10b981", hover_color="#059669",
+            command=self._on_save_thumbnail
+        ).pack(fill="x", padx=12, pady=4)
+
+        ctk.CTkButton(
+            sec3, text="📦 一键导出全套材料包 (图片+提示词)",
+            height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color="#0284c7", hover_color="#0369a1",
+            command=self._on_export_thumbnail_materials
+        ).pack(fill="x", padx=12, pady=4)
+
+        r_aux_btns = ctk.CTkFrame(sec3, fg_color="transparent")
+        r_aux_btns.pack(fill="x", padx=12, pady=(4, 10))
+
+        ctk.CTkButton(
+            r_aux_btns, text="📂 打开输出目录", height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             fg_color="#1e293b", hover_color="#334155",
             command=self._on_open_materials_dir
-        )
+        ).pack(side="left", fill="x", expand=True, padx=(0, 4))
 
-        self.btn_send_thumb_to_pub = ctk.CTkButton(
-            ctrl_frame, text="🚀 将封面送往发布中心", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color="#8b5cf6", hover_color="#7c3aed",
+        ctk.CTkButton(
+            r_aux_btns, text="🚀 送往发布中心", height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            fg_color="#7c3aed", hover_color="#6d28d9",
             command=self._on_send_thumb_to_publish
-        )
+        ).pack(side="left", fill="x", expand=True, padx=(4, 0))
 
-        # 预览画布与状态区
+        # ---------------------------------------------------------------------
+        # 右侧：实时画布预览区
+        # ---------------------------------------------------------------------
         preview_frame = ctk.CTkFrame(box, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         preview_frame.pack(side="right", fill="both", expand=True)
 
@@ -3362,7 +3501,7 @@ class CPMovieApp(ctk.CTk):
         ).pack(side="left")
 
         ctk.CTkLabel(
-            header_box, text="● 16:9 超清 · 香香漫剧 / YouTube 爆款工业级构图",
+            header_box, text="● 16:9 超清 · YouTube 头部爆款构图标准",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color="#38bdf8"
         ).pack(side="right")
 
@@ -3375,7 +3514,7 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(
             info_bar,
-            text="✨ 工业级高点击特性:  ✓ 3D立体挤出大字  ✓ 黄金分割人物站位  ✓ 双色撞色主标  ✓ 官方胶囊角标",
+            text="✨ 工业级高点击特性:  ✓ 3D艺术立体大字  ✓ 黄金分割角色站位  ✓ 双色撞色主标  ✓ 官方红/黑金爆款腰带",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color="#94a3b8"
         ).pack(side="left", padx=12, pady=6)
 
@@ -3390,6 +3529,75 @@ class CPMovieApp(ctk.CTk):
         if hasattr(self, "current_thumbnail") and self.current_thumbnail:
             self._display_preview_image(self.current_thumbnail)
 
+    def _on_change_char_side(self, val: str = ""):
+        self._on_generate_thumbnail()
+
+    def _on_change_bg_style(self, val: str = ""):
+        self._on_generate_thumbnail()
+
+    def _on_change_title_color(self, val: str = ""):
+        self._on_generate_thumbnail()
+
+    def _on_change_badge_style(self, val: str = ""):
+        self._on_generate_thumbnail()
+
+    def _get_active_thumb_params(self):
+        main_t = self.entry_main_title.get().strip() if hasattr(self, "entry_main_title") and self.entry_main_title.get().strip() else (self.current_drama_title or "首辅娇娘")
+        sub_t = self.entry_sub_title.get().strip() if hasattr(self, "entry_sub_title") else ""
+        badge = self.entry_badge.get().strip() if hasattr(self, "entry_badge") else "1-69 纯享合集"
+
+        char_side_raw = self.combo_char_side.get() if hasattr(self, "combo_char_side") else "右"
+        char_side = "left" if "左" in char_side_raw else "right"
+
+        bg_raw = self.combo_bg_style.get() if hasattr(self, "combo_bg_style") else "poster_blur"
+        bg_map = {
+            "原片电影感弥散": "poster_blur",
+            "璀璨暗金豪门": "cinema_gold",
+            "国风古装宫廷": "guofeng_ink",
+            "逆袭热血战神": "crimson_war",
+            "逆袭修罗战神": "crimson_war",
+            "赛博霓虹悬疑": "cyber_blue",
+            "马卡龙现代甜宠": "neon_purple"
+        }
+        bg_style = "poster_blur"
+        for k, v in bg_map.items():
+            if k in bg_raw:
+                bg_style = v
+                break
+        if bg_style == "poster_blur" and not any(k in bg_raw for k in bg_map):
+            bg_style = bg_raw.split()[0] if bg_raw else "poster_blur"
+
+        t_col_raw = self.combo_title_color.get() if hasattr(self, "combo_title_color") else "暗金"
+        if "赤金" in t_col_raw or "热血" in t_col_raw:
+            title_color_scheme = "crimson_gold"
+        elif "冰蓝" in t_col_raw:
+            title_color_scheme = "cyan_white"
+        elif "甜宠" in t_col_raw or "樱粉" in t_col_raw:
+            title_color_scheme = "pink_gold"
+        else:
+            title_color_scheme = "gold_white"
+
+        badge_raw = self.combo_badge_style.get() if hasattr(self, "combo_badge_style") else "高光红"
+        if "黑金" in badge_raw:
+            badge_style = "gold_luxury"
+        elif "朱砂" in badge_raw or "国风" in badge_raw:
+            badge_style = "guofeng_cinnabar"
+        else:
+            badge_style = "youtube_red"
+
+        show_4k = bool(self.sw_4k_badge.get()) if hasattr(self, "sw_4k_badge") else True
+
+        return {
+            "main_title": main_t,
+            "sub_title": sub_t,
+            "badge_text": badge,
+            "char_side": char_side,
+            "style": bg_style,
+            "title_color_scheme": title_color_scheme,
+            "badge_style": badge_style,
+            "show_4k": show_4k
+        }
+
     def _render_default_thumbnail_preview(self):
         try:
             demo_char = None
@@ -3399,25 +3607,31 @@ class CPMovieApp(ctk.CTk):
                 demo_char = Image.open(self.current_drama_cover_path).convert("RGBA")
                 self.char_img_obj = demo_char
             else:
-                sample_img = os.path.join(current_dir, "test_thumbnail.jpg")
-                if os.path.exists(sample_img):
-                    demo_char = Image.open(sample_img).convert("RGBA")
+                for sample_cand in [
+                    os.path.join(current_dir, "test_shoufu_v2.jpg"),
+                    os.path.join(current_dir, "test_thumbnail.jpg")
+                ]:
+                    if os.path.exists(sample_cand):
+                        demo_char = Image.open(sample_cand).convert("RGBA")
+                        break
 
-            title = self.current_drama_title or "九天神皇"
-            ep_c = self.current_drama_ep_count
-            badge = f"1-{ep_c} 纯享合集" if ep_c > 0 else "1-80 纯享合集"
-            sub = "AWAKEN SSS-RANK SYSTEM" if not self.current_drama_title else "THE LEGEND RETURNS · AWAKEN"
-            style = self.combo_bg_style.get().split()[0] if hasattr(self, "combo_bg_style") else "crimson_war"
-            show_4k = bool(self.sw_4k_badge.get()) if hasattr(self, "sw_4k_badge") else True
-            img = ThumbnailGenerator.create_complete_thumbnail(
-                character_image=demo_char, badge_text=badge,
-                main_title=title, sub_title=sub, style=style,
-                custom_bg=self.custom_ai_bg, show_4k=show_4k
+            params = self._get_active_thumb_params()
+            img = ThumbnailGenerator.generate_viral_thumbnail(
+                character_img=demo_char,
+                style=params["style"],
+                main_title=params["main_title"],
+                sub_title=params["sub_title"],
+                badge_text=params["badge_text"],
+                badge_style=params["badge_style"],
+                title_color_scheme=params["title_color_scheme"],
+                char_side=params["char_side"],
+                custom_bg=self.custom_ai_bg,
+                show_4k=params["show_4k"]
             )
             self.current_thumbnail = img
             self._display_preview_image(img)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[ThumbPreview] 渲染异常: {e}")
 
     def _on_load_char_img(self):
         f = filedialog.askopenfilename(title="选择主角原图", filetypes=[("图像文件", "*.png *.jpg *.jpeg *.webp *.bmp")])
@@ -3535,23 +3749,24 @@ class CPMovieApp(ctk.CTk):
         self.show_toast("已重置为内置视觉风格背景")
 
     def _on_generate_thumbnail(self):
-        main_t = self.entry_main_title.get()
-        sub_t = self.entry_sub_title.get()
-        badge = self.entry_badge.get()
-        style = self.combo_bg_style.get().split()[0] if hasattr(self, "combo_bg_style") else "crimson_war"
-        show_4k = bool(self.sw_4k_badge.get()) if hasattr(self, "sw_4k_badge") else True
-
-        img = ThumbnailGenerator.create_complete_thumbnail(
-            character_image=self.char_img_obj,
-            badge_text=badge,
-            main_title=main_t,
-            sub_title=sub_t,
-            style=style,
-            custom_bg=self.custom_ai_bg,
-            show_4k=show_4k
-        )
-        self.current_thumbnail = img
-        self._display_preview_image(img)
+        try:
+            params = self._get_active_thumb_params()
+            img = ThumbnailGenerator.generate_viral_thumbnail(
+                character_img=self.char_img_obj,
+                style=params["style"],
+                main_title=params["main_title"],
+                sub_title=params["sub_title"],
+                badge_text=params["badge_text"],
+                badge_style=params["badge_style"],
+                title_color_scheme=params["title_color_scheme"],
+                char_side=params["char_side"],
+                custom_bg=self.custom_ai_bg,
+                show_4k=params["show_4k"]
+            )
+            self.current_thumbnail = img
+            self._display_preview_image(img)
+        except Exception as e:
+            print(f"[GenerateThumb] 异常: {e}")
 
     def _display_preview_image(self, img: Image.Image):
         cw = self.canvas_thumb.winfo_width()
@@ -3700,13 +3915,14 @@ class CPMovieApp(ctk.CTk):
         """一键导出封面全套材料包 (原片海报、透明抠图立绘、16:9背景图、合成封面、提示词与文案清单)"""
         drama_title = self.current_drama_title or self.entry_main_title.get().strip() or "短剧"
         ep_count = self.current_drama_ep_count
-        main_t = self.entry_main_title.get().strip() if hasattr(self, "entry_main_title") else drama_title
-        sub_t = self.entry_sub_title.get().strip() if hasattr(self, "entry_sub_title") else ""
-        badge = self.entry_badge.get().strip() if hasattr(self, "entry_badge") else ""
+        params = self._get_active_thumb_params()
+        main_t = params["main_title"]
+        sub_t = params["sub_title"]
+        badge = params["badge_text"]
+        bg_style = params["style"]
+        show_4k = params["show_4k"]
         genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
-        bg_style = self.combo_bg_style.get().split()[0] if hasattr(self, "combo_bg_style") else "crimson_war"
-        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
-        show_4k = bool(self.sw_4k_badge.get()) if hasattr(self, "sw_4k_badge") else True
+        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ''
 
         if not self.current_thumbnail:
             self._on_generate_thumbnail()

@@ -200,13 +200,13 @@ class ThumbnailGenerator:
 
         # 中文分行处理
         length = len(title)
-        if length <= 5:
+        if length <= 6:
             return [title]
         elif length <= 12:
             mid = (length + 1) // 2
             return [title[:mid], title[mid:]]
         else:
-            if length <= 18:
+            if length <= 16:
                 mid = (length + 1) // 2
                 return [title[:mid], title[mid:]]
             p1 = length // 3
@@ -247,18 +247,24 @@ class ThumbnailGenerator:
         bg = Image.new("RGBA", (cls.WIDTH, cls.HEIGHT))
         draw = ImageDraw.Draw(bg)
 
-        if "crimson_war" in style or "war" in style:  # 逆袭修罗战神 · 猩红烈焰 (香香漫剧首选)
-            c_top = (72, 12, 18, 255)
-            c_mid = (36, 6, 10, 255)
-            c_bot = (8, 2, 4, 255)
-            bloom_col = (255, 38, 48, 120)
-            flare_col = (255, 180, 70, 90)
-        elif "cinema_gold" in style or "gold" in style:  # 顶级豪门盛宴 · 璀璨暗金
+        if "cinema_gold" in style or "gold" in style:  # 顶级豪门盛宴 · 璀璨暗金 (YouTube 爆款首选)
             c_top = (58, 38, 14, 255)
             c_mid = (28, 18, 6, 255)
             c_bot = (10, 6, 2, 255)
             bloom_col = (255, 195, 45, 120)
             flare_col = (255, 230, 140, 90)
+        elif "guofeng_ink" in style or "guofeng" in style or "ink" in style:  # 国风古装宫廷 · 典雅朱墨暗金
+            c_top = (48, 14, 18, 255)
+            c_mid = (24, 8, 10, 255)
+            c_bot = (10, 4, 6, 255)
+            bloom_col = (255, 190, 60, 110)
+            flare_col = (255, 220, 120, 80)
+        elif "crimson_war" in style or "war" in style:  # 逆袭热血战神 · 猩红烈焰
+            c_top = (72, 12, 18, 255)
+            c_mid = (36, 6, 10, 255)
+            c_bot = (8, 2, 4, 255)
+            bloom_col = (255, 38, 48, 120)
+            flare_col = (255, 180, 70, 90)
         elif "dark_theater" in style or "theater" in style:  # 都市悬疑商战 · 幽深暗夜
             c_top = (18, 28, 48, 255)
             c_mid = (10, 16, 28, 255)
@@ -271,7 +277,7 @@ class ThumbnailGenerator:
             c_bot = (8, 3, 12, 255)
             bloom_col = (220, 60, 255, 110)
             flare_col = (255, 140, 255, 80)
-        else:  # poster_blur (原片电影感弥散)
+        else:  # poster_blur (原片电影感弥散 · 智能自适应)
             if character_img is not None:
                 try:
                     c_w, c_h = character_img.size
@@ -290,9 +296,9 @@ class ThumbnailGenerator:
                     bloom_col = (255, 180, 50, 90)
                     flare_col = (255, 220, 120, 70)
                 except Exception:
-                    return cls.create_background("crimson_war")
+                    return cls.create_background("cinema_gold")
             else:
-                return cls.create_background("crimson_war")
+                return cls.create_background("cinema_gold")
 
         if "poster_blur" not in style or character_img is None:
             for y in range(cls.HEIGHT):
@@ -435,37 +441,39 @@ class ThumbnailGenerator:
     def generate_viral_thumbnail(
         cls,
         character_img: Optional[Image.Image] = None,
-        style: str = "crimson_war",
+        style: str = "poster_blur",
         main_title: str = "短剧大片",
-        sub_title: str = "THE LEGEND RETURNS · AWAKEN",
+        sub_title: str = "",
         badge_text: str = "1-80 纯享合集",
-        char_side: str = "left",
+        badge_style: str = "youtube_red",
+        title_color_scheme: str = "gold_white",
+        char_side: str = "right",
         char_scale: float = 1.0,
         custom_bg: Optional[Image.Image] = None,
         show_4k: bool = True,
         output_path: Optional[str] = None
     ) -> Image.Image:
         """
-        合成专业工业级出海 YouTube 短剧爆款封面（1280x720 标准画幅）
+        合成对标 YouTube 头部播放量大号的工业级短剧爆款封面（1280x720 标准出海画幅）
         """
-        # 1. 创建高定电影质感背景
+        # 1. 创建背景（优先原片电影感弥散或 AI 场景图）
         canvas = cls.create_background(style, character_img, custom_bg=custom_bg)
-        canvas = cls.draw_ember_particles(canvas, count=35)
+        if "war" in style or "crimson" in style:
+            canvas = cls.draw_ember_particles(canvas, count=28)
 
         # 2. 贴入人物立绘主体
-        text_start_x = int(cls.WIDTH * 0.44)
+        text_start_x = int(cls.WIDTH * 0.06)
+        avail_text_w = int(cls.WIDTH * 0.48)
+
         if character_img:
             char = character_img.convert("RGBA")
             is_transparent = cls.is_cutout_transparent(char)
 
-            # 如果尚未抠图（方形原图），应用自然羽化融图，消除硬边直角
             if not is_transparent:
                 char = cls.apply_edge_feather(char)
             else:
-                # 已抠图透明：清理孤立噪点
                 char = cls.clean_isolated_specks(char)
 
-            # 裁切纯透明外框边缘，让立绘在画面中挺拔饱满
             bbox = char.getbbox()
             if bbox:
                 char = char.crop(bbox)
@@ -473,182 +481,210 @@ class ThumbnailGenerator:
             target_h = int(cls.HEIGHT * 0.95 * char_scale)
             aspect = char.width / max(1, char.height)
             target_w = int(target_h * aspect)
-            max_char_w = int(cls.WIDTH * 0.48)
+            max_char_w = int(cls.WIDTH * 0.50)
             if target_w > max_char_w:
                 target_w = max_char_w
                 target_h = int(target_w / aspect)
 
-            # 锐化低分率海报，使人物边缘与细节更清晰立体
             if char.width < 320:
-                char = ImageEnhance.Sharpness(char).enhance(1.6)
+                char = ImageEnhance.Sharpness(char).enhance(1.5)
 
             char = char.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
-            # 电影级自然柔和黑影 (Realistic Drop Shadow)
+            # 电影级柔和阴影
             alpha_ch = char.split()[-1]
-            shadow_mask = alpha_ch.filter(ImageFilter.GaussianBlur(radius=18))
-            shadow_img = Image.new("RGBA", char.size, (0, 0, 0, 220))
+            shadow_mask = alpha_ch.filter(ImageFilter.GaussianBlur(radius=16))
+            shadow_img = Image.new("RGBA", char.size, (0, 0, 0, 210))
             shadow_img.putalpha(shadow_mask)
 
-            # 计算坐标
+            # 坐标计算 (默认为角色在右侧，标题在左侧，最符合中文从左到右阅读习惯)
             if char_side == "left":
                 char_x = int(cls.WIDTH * 0.02)
                 char_y = cls.HEIGHT - target_h
-                text_start_x = max(int(cls.WIDTH * 0.42), char_x + target_w + 20)
+                text_start_x = max(int(cls.WIDTH * 0.44), char_x + target_w + 24)
+                avail_text_w = cls.WIDTH - text_start_x - int(cls.WIDTH * 0.03)
             else:
                 char_x = cls.WIDTH - target_w - int(cls.WIDTH * 0.02)
                 char_y = cls.HEIGHT - target_h
-                text_start_x = int(cls.WIDTH * 0.05)
+                text_start_x = int(cls.WIDTH * 0.06)
+                avail_text_w = max(300, char_x - text_start_x - 20)
 
             # 贴入真实阴影层与人物本体
-            canvas.paste(shadow_img, (char_x + 14, char_y + 14), shadow_img)
+            canvas.paste(shadow_img, (char_x + 12, char_y + 12), shadow_img)
             canvas.paste(char, (char_x, char_y), char)
 
-            # 底部自然渐变消隐（解决立绘底部裁切平直生硬问题）
-            fade_h = 48
+            # 底部自然黑影渐变融底
+            fade_h = 44
             fade_overlay = Image.new("RGBA", (cls.WIDTH, fade_h), (0, 0, 0, 0))
             f_draw = ImageDraw.Draw(fade_overlay)
             for fy in range(fade_h):
-                fa = int(240 * (fy / float(fade_h)))
+                fa = int(230 * (fy / float(fade_h)))
                 f_draw.line([(0, fy), (cls.WIDTH, fy)], fill=(0, 0, 0, fa))
             canvas.paste(fade_overlay, (0, cls.HEIGHT - fade_h), fade_overlay)
 
-        # 3. 绘制 YouTube 官方红胶囊角标（杜绝乱码方块豆腐块）
-        if badge_text:
-            raw_badge = badge_text.strip()
-            # 严格过滤任何无法在 TTF 中正常渲染的 Emoji 字符，彻底杜绝 [] 乱码
-            badge_clean = "".join(c for c in raw_badge if ord(c) < 10000).strip()
-            if not badge_clean:
-                badge_clean = "FULL EPISODE COMPLETE"
+        # 3. 动态计算标题排版尺寸与垂直居中
+        clean_t = main_title.strip() if main_title else "短剧大片"
+        lines = cls.smart_split_title(clean_t)
+        t_len = len(clean_t)
 
-            badge_font = cls.get_font(26, is_chinese=any(ord(c) > 127 for c in badge_clean), bold=True)
+        if len(lines) == 1:
+            if t_len <= 3:
+                base_font_size = 116
+            elif t_len <= 5:
+                base_font_size = 100
+            elif t_len <= 7:
+                base_font_size = 88
+            else:
+                base_font_size = 76
+            line_height = int(base_font_size * 1.12)
+        else:
+            if any(len(l) > 6 for l in lines):
+                base_font_size = 72
+            else:
+                base_font_size = 84
+            line_height = int(base_font_size * 1.14)
+
+        # 检查是否超出可用宽度，如有则自适应收缩
+        test_font = cls.get_font(base_font_size, is_chinese=True, bold=True)
+        td_chk = ImageDraw.Draw(canvas)
+        for l in lines:
+            bb = td_chk.textbbox((0, 0), l, font=test_font)
+            while (bb[2] - bb[0]) > avail_text_w and base_font_size > 48:
+                base_font_size -= 4
+                test_font = cls.get_font(base_font_size, is_chinese=True, bold=True)
+                bb = td_chk.textbbox((0, 0), l, font=test_font)
+            line_height = int(base_font_size * 1.12)
+
+        title_font = test_font
+        title_total_h = len(lines) * line_height
+
+        badge_clean = "".join(c for c in (badge_text or "").strip() if ord(c) < 10000).strip()
+        badge_h = 44 if badge_clean else 0
+
+        clean_sub = (sub_title or "").strip()
+        # 过滤掉以前系统自带的陈旧假洋文
+        if clean_sub in ["THE LEGEND RETURNS · AWAKEN", "AWAKEN SSS-RANK SYSTEM", "SWEET ROMANCE"]:
+            clean_sub = ""
+        sub_h = 32 if clean_sub else 0
+
+        spacing_badge = 16 if (title_total_h and badge_h) else 0
+        spacing_sub = 14 if (badge_h and sub_h) else (14 if title_total_h and sub_h else 0)
+        total_block_h = title_total_h + spacing_badge + badge_h + spacing_sub + sub_h
+
+        # 视觉重心计算：在可用高度内自然居中微靠上
+        curr_y = max(75, int((cls.HEIGHT * 0.92 - total_block_h) / 2))
+
+        # 4. 绘制大片 3D 艺术主标题
+        if "crimson" in title_color_scheme or "red" in title_color_scheme:
+            color_palette = [(244, 63, 94), (255, 215, 0), (255, 255, 255)]
+        elif "cyan" in title_color_scheme or "blue" in title_color_scheme:
+            color_palette = [(56, 189, 248), (255, 255, 255), (255, 215, 0)]
+        elif "pink" in title_color_scheme:
+            color_palette = [(244, 114, 182), (255, 222, 60), (255, 255, 255)]
+        else:  # gold_white (经典 YouTube 爆款璀璨暗金撞色)
+            color_palette = [(255, 222, 60), (255, 255, 255), (56, 189, 248)]
+
+        for idx, line in enumerate(lines):
+            col = color_palette[idx % len(color_palette)]
+            cls.render_3d_text(
+                canvas, line,
+                (text_start_x, curr_y),
+                title_font,
+                fill_color=col,
+                stroke_color=(0, 0, 0),
+                stroke_width=9,
+                shadow_offset=(7, 7)
+            )
+            curr_y += line_height
+
+        # 5. 绘制爆款合集腰带 (紧贴标题下方，对标 YouTube 截图核心视觉符号)
+        if badge_clean:
+            curr_y += spacing_badge
+            badge_font = cls.get_font(24, is_chinese=any(ord(c) > 127 for c in badge_clean), bold=True)
             temp_draw = ImageDraw.Draw(canvas)
             b_bbox = temp_draw.textbbox((0, 0), badge_clean, font=badge_font)
-            bw = (b_bbox[2] - b_bbox[0]) + 46  # 预留左侧播放小三角与边距
-            bh = (b_bbox[3] - b_bbox[1]) + 16
+            bw = (b_bbox[2] - b_bbox[0]) + 52
+            bh = 44
 
             badge_x = text_start_x
-            badge_y = int(cls.HEIGHT * 0.15)
+            badge_y = curr_y
 
-            # 绘制圆角高对比红色胶囊底框 (YouTube 官方红 #E50914)
             badge_layer = Image.new("RGBA", (cls.WIDTH, cls.HEIGHT), (0, 0, 0, 0))
             bl_draw = ImageDraw.Draw(badge_layer)
-            b_bg_col = (229, 9, 20, 255)
-            bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, fill=b_bg_col)
-            bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, outline=(255, 255, 255, 120), width=1)
 
-            # 原生矢量白色播放小三角 ▶ (无需依赖任何字体 Emoji)
-            tri_x = badge_x + 16
+            # 腰带阴影
+            for s_off in range(1, 4):
+                bl_draw.rounded_rectangle(
+                    [badge_x + s_off, badge_y + s_off, badge_x + bw + s_off, badge_y + bh + s_off],
+                    radius=bh // 2, fill=(0, 0, 0, 60 - s_off * 15)
+                )
+
+            # 腰带配色方案
+            if "gold" in badge_style or "black" in badge_style:
+                # 黑金尊享
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, fill=(20, 20, 24, 245))
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, outline=(245, 158, 11, 230), width=2)
+                tri_col = (245, 158, 11, 255)
+                badge_text_col = (255, 255, 255)
+            elif "guofeng" in badge_style or "cinnabar" in badge_style:
+                # 国风朱砂金
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, fill=(153, 27, 27, 245))
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, outline=(251, 191, 36, 230), width=2)
+                tri_col = (251, 191, 36, 255)
+                badge_text_col = (255, 255, 255)
+            else:
+                # YouTube 官方高光红
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, fill=(229, 9, 20, 250))
+                bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, outline=(255, 255, 255, 160), width=1)
+                tri_col = (255, 255, 255, 255)
+                badge_text_col = (255, 255, 255)
+
+            # 绘制播放小三角 ▶
+            tri_x = badge_x + 18
             tri_y = badge_y + bh // 2
             bl_draw.polygon([
-                (tri_x - 3, tri_y - 6),
-                (tri_x - 3, tri_y + 6),
-                (tri_x + 6, tri_y)
-            ], fill=(255, 255, 255, 250))
+                (tri_x - 4, tri_y - 7),
+                (tri_x - 4, tri_y + 7),
+                (tri_x + 7, tri_y)
+            ], fill=tri_col)
 
             canvas = Image.alpha_composite(canvas, badge_layer)
 
-            # 绘制角标文字
+            # 绘制文字
             t_draw = ImageDraw.Draw(canvas)
             t_draw.text(
-                (badge_x + 28, badge_y + 7),
+                (badge_x + 32, badge_y + 7),
                 badge_clean,
                 font=badge_font,
-                fill=(255, 255, 255),
+                fill=badge_text_col,
                 stroke_width=1,
                 stroke_fill=(0, 0, 0)
             )
+            curr_y = badge_y + bh
 
-        # 4. 绘制大片级 3D 主标题（智能自适应字号 + 香香漫剧最强双色撞色）
-        if main_title:
-            clean_t = main_title.strip()
-            lines = cls.smart_split_title(clean_t)
-            t_len = len(clean_t)
+        # 6. 绘制看点副标 (可选，精简半透黑卡标签)
+        if clean_sub:
+            curr_y += spacing_sub
+            sub_font = cls.get_font(21, is_chinese=any(ord(c) > 127 for c in clean_sub), bold=True)
+            s_draw = ImageDraw.Draw(canvas)
+            s_bbox = s_draw.textbbox((0, 0), clean_sub, font=sub_font)
+            sw = s_bbox[2] - s_bbox[0] + 28
+            sh = 34
+            sub_y = curr_y
 
-            # 动态字号计算：确保 2 字标题（如《归路》）超大震撼，多字标题排版均衡
-            if t_len <= 3:
-                base_font_size = 112
-                line_height = 120
-            elif t_len <= 6:
-                base_font_size = 90
-                line_height = 98
-            elif t_len <= 12:
-                base_font_size = 76
-                line_height = 84
-            else:
-                base_font_size = 64
-                line_height = 72
-
-            title_font = cls.get_font(base_font_size, is_chinese=True, bold=True)
-
-            # 香香漫剧经典双色撞色（第一行金黄、第二行纯白、第三行冰蓝）
-            color_palette = [
-                (255, 225, 45),   # 璀璨黄金 (Eye-Catching Radiant Gold)
-                (255, 255, 255),  # 纯净亮白 (Pure White)
-                (56, 189, 248),   # 炫彩冰蓝 (Electric Cyan)
-            ]
-
-            curr_y = int(cls.HEIGHT * 0.26)
-            if len(lines) == 1:
-                curr_y = int(cls.HEIGHT * 0.28)
-
-            for idx, line in enumerate(lines):
-                col = color_palette[idx % len(color_palette)]
-                cls.render_3d_text(
-                    canvas, line,
-                    (text_start_x, curr_y),
-                    title_font,
-                    fill_color=col,
-                    stroke_color=(0, 0, 0),
-                    stroke_width=9,
-                    shadow_offset=(8, 8)
-                )
-                curr_y += line_height
-
-        # 5. 绘制副标题（英文爽点 Hook，智能边界适配，绝不裁切）
-        if sub_title:
-            sub_text = sub_title.strip()
-            sub_has_cn = any(ord(c) > 127 for c in sub_text)
-
-            # 动态计算可用宽度，自动降级字号，杜绝截断
-            avail_w = cls.WIDTH - text_start_x - 36
-            sub_size = 32
-            sub_font = cls.get_font(sub_size, is_chinese=sub_has_cn, bold=True)
-            temp_draw = ImageDraw.Draw(canvas)
-            s_bbox = temp_draw.textbbox((0, 0), sub_text, font=sub_font)
-            sw = s_bbox[2] - s_bbox[0]
-
-            while sw > avail_w and sub_size > 18:
-                sub_size -= 2
-                sub_font = cls.get_font(sub_size, is_chinese=sub_has_cn, bold=True)
-                s_bbox = temp_draw.textbbox((0, 0), sub_text, font=sub_font)
-                sw = s_bbox[2] - s_bbox[0]
-
-            sh = s_bbox[3] - s_bbox[1]
-            sub_bg_y = curr_y + 14
-
-            # 副标题半透黑底卡片与左侧冰蓝高亮条
             sub_layer = Image.new("RGBA", (cls.WIDTH, cls.HEIGHT), (0, 0, 0, 0))
             sl_draw = ImageDraw.Draw(sub_layer)
-            sl_draw.rounded_rectangle([text_start_x - 6, sub_bg_y - 4, text_start_x + sw + 20, sub_bg_y + sh + 12], radius=6, fill=(0, 0, 0, 185))
-            sl_draw.rectangle([text_start_x - 6, sub_bg_y - 4, text_start_x - 2, sub_bg_y + sh + 12], fill=(56, 189, 248, 255))
+            sl_draw.rounded_rectangle([text_start_x, sub_y, text_start_x + sw, sub_y + sh], radius=6, fill=(0, 0, 0, 160), outline=(255, 255, 255, 60), width=1)
+            sl_draw.rectangle([text_start_x, sub_y, text_start_x + 3, sub_y + sh], fill=(56, 189, 248, 255))
             canvas = Image.alpha_composite(canvas, sub_layer)
 
-            cls.render_3d_text(
-                canvas, sub_text,
-                (text_start_x + 8, sub_bg_y + 3),
-                sub_font,
-                fill_color=(245, 245, 245),
-                stroke_color=(0, 0, 0),
-                stroke_width=3,
-                shadow_offset=(3, 3)
-            )
+            t_draw = ImageDraw.Draw(canvas)
+            t_draw.text((text_start_x + 14, sub_y + 4), clean_sub, font=sub_font, fill=(241, 245, 249))
 
-        # 6. 叠加 4K 金标
+        # 7. 叠加 4K 金标
         if show_4k:
             canvas = cls.draw_4k_badge(canvas)
 
-        # 7. 保存或返回
         if output_path:
             cls.save_thumbnail_image(canvas, output_path)
         return canvas
@@ -712,7 +748,9 @@ class ThumbnailGenerator:
             now_str = time.strftime("%Y-%m-%d %H:%M:%S")
 
             main_t_show = main_title or drama_title or "短剧"
-            sub_t_show = sub_title or "THE LEGEND RETURNS · AWAKEN"
+            sub_t_show = (sub_title or "").strip()
+            if sub_t_show in ["THE LEGEND RETURNS · AWAKEN", "AWAKEN SSS-RANK SYSTEM", "SWEET ROMANCE"]:
+                sub_t_show = ""
             badge_show = badge_text or (f"1-{ep_count} 纯享合集" if ep_count else "1-80 纯享合集")
 
             txt_lines = [
@@ -727,7 +765,7 @@ class ThumbnailGenerator:
                 "一、爆款封面核心设计排版文案 (Design Typography & Copywriting)",
                 "-" * 80,
                 f"【主标题 (Main Title)】: {main_t_show}",
-                f"【副标题 (Hook Subtitle)】: {sub_t_show}",
+                f"【副标题 (看点副标)】: {sub_t_show if sub_t_show else '(留空无副标，突出剧名主标视觉冲击力)'}",
                 f"【爆款合集腰带 (Badge Pill)】: {badge_show}",
                 f"【4K 金属金标 (4K Ultra HD)】: {'已启用 (右上角 4K ULTRA HD 金属立体金标)' if show_4k else '未启用'}",
                 f"【视觉风格基调】: 题材: {style_genre} | 背景色调: {bg_style}",
@@ -756,8 +794,8 @@ class ThumbnailGenerator:
                 "-" * 80,
                 f"1. 《{drama_title}》{badge_show}，一口气从头爽到尾！超清4K完整版 #短剧 #爽剧合集",
                 f"2. 《{drama_title}》全集纯享无删减大合集，全程高能逆袭疯狂打脸！",
-                f"3. 《{drama_title}》第一季完整版合集，逆袭觉醒最强神王！一口气看完",
-                f"4. [{sub_t_show}] 《{drama_title}》1-{ep_count if ep_count else '全'}集 纯享全集，4小时一口气看个够！",
+                f"3. 《{drama_title}》1-{ep_count if ep_count else '全'}集 纯享全集，一口气看个爽！",
+                f"4. {'[' + sub_t_show + '] ' if sub_t_show else ''}《{drama_title}》全集完整版，4小时无广告连播！",
                 "",
                 "-" * 80,
                 "六、全套材料包文件说明 (Material Files Checklist)",

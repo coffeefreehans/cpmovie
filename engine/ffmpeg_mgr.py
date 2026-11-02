@@ -151,8 +151,10 @@ class FFmpegMerger:
         """
         核心合并逻辑：
         - 完全保留原片字幕（不进行重写/覆盖，直接随视频流原汁原味透传）
-        - 支持秒级极速流复制合并（direct_copy）
-        - 支持标准化转码与微重构过审合并（transcode）
+        - 支持秒级极速流复制合并（direct_copy）与智能转码合并（transcode）
+        - 具备双重自动降级容错机制：
+          1. 极速流拼接遇到流参数微差异时，自动无损转为 CPU libx264 智能转码合并
+          2. 硬件加速（NVENC/QSV/AMF）异常时，自动无损降级为 CPU libx264 稳健编码
         """
         self.is_cancelled = False
         if not video_files:
@@ -168,7 +170,8 @@ class FFmpegMerger:
 
         if log_callback:
             log_callback(f"[信息] 待拼接片段共 {len(video_files)} 集，总时长预估: {MediaInfo.format_duration(total_duration)}")
-            log_callback(f"[信息] 使用合并模式: {'【极速无损合并 (零重编码，几十秒完成)】' if mode == 'direct_copy' else '【智能标准化转码合并】'}")
+            mode_desc = "【极速无损合并 (零重编码，秒级完成)】" if mode == "direct_copy" else "【智能标准化转码合并】"
+            log_callback(f"[信息] 使用合并模式: {mode_desc}")
 
         # 2. 生成 concat 文件列表
         out_dir = os.path.dirname(os.path.abspath(output_file))
@@ -192,7 +195,6 @@ class FFmpegMerger:
         try:
             with open(list_txt_path, "w", encoding="utf-8") as lf:
                 for vf in video_files:
-                    # 使用标准正斜杠路径并转义单引号，杜绝 Windows 反斜杠转义引起的路径解析失败
                     escaped = os.path.abspath(vf).replace('\\', '/').replace("'", "'\\''")
                     lf.write(f"file '{escaped}'\n")
         except Exception as e:
@@ -200,55 +202,67 @@ class FFmpegMerger:
                 log_callback(f"[错误] 生成文件列表失败: {e}")
             return False
 
-        # 3. 构建 FFmpeg 命令
-        creation_flag = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+        def _execute_cmd(ffmpeg_args: List[str], desc: str) -> bool:
+            if log_callback:
+                log_callback(f"[执行] {desc}...")
+            try:
+                self.process = subprocess.Popen(
+                    ffmpeg_args,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    universal_newlines=True,
+                    encoding='utf-8',
+                    errors='ignore',
+                    **get_silent_kwargs()
+                )
 
-        if mode == "direct_copy":
-            # 极速流复制合并 (零重编码，几十秒完成，100%保留画质与内嵌字幕)
-            # 自动探测第一个视频流是否为 HEVC，如果是则附加 -tag:v hvc1 保证 100% 写入标准 MP4 容器
-            first_info = MediaInfo.get_video_info(video_files[0]) if video_files else {}
-            v_codec = first_info.get("codec", "").lower()
-            cmd = [
-                FFMPEG_PATH,
-                "-y",
-                "-f", "concat",
-                "-safe", "0",
-                "-i", list_txt_path,
-                "-c", "copy",
-                "-avoid_negative_ts", "make_zero",
-                "-fflags", "+genpts",
-            ]
-            if "hevc" in v_codec or "h265" in v_codec or "bytevc1" in v_codec:
-                cmd.extend(["-tag:v", "hvc1"])
-            cmd.extend([
-                "-movflags", "+faststart",
-                output_file
-            ])
-        else:
-            # 智能转码合并：支持微裁切、微变速、音量标准化，保留原片字幕流
+                time_pattern = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
+                stderr_lines = []
+                for line in self.process.stdout:
+                    if self.is_cancelled:
+                        break
+                    line_str = line.strip()
+                    stderr_lines.append(line_str)
+                    if len(stderr_lines) > 50:
+                        stderr_lines.pop(0)
+                    if log_callback and ("frame=" in line_str or "size=" in line_str or "Error" in line_str or "error" in line_str):
+                        log_callback(line_str)
+
+                    match = time_pattern.search(line_str)
+                    if match and total_duration > 0:
+                        h, m, s = match.groups()
+                        current_sec = int(h) * 3600 + int(m) * 60 + float(s)
+                        progress = min(0.99, current_sec / total_duration)
+                        if progress_callback:
+                            progress_callback(progress, f"已处理: {MediaInfo.format_duration(current_sec)} / {MediaInfo.format_duration(total_duration)}")
+
+                self.process.wait()
+                cmd_success = (self.process.returncode == 0) and not self.is_cancelled
+                self.last_ffmpeg_error = "\n".join(stderr_lines[-20:]) if not cmd_success else ""
+
+                try:
+                    log_dir = os.path.join(get_base_dir(), "cache")
+                    os.makedirs(log_dir, exist_ok=True)
+                    with open(os.path.join(log_dir, "ffmpeg_merge.log"), "a", encoding="utf-8") as f_log:
+                        f_log.write(f"\n--- Merge Run {time.strftime('%Y-%m-%d %H:%M:%S')} (ReturnCode={self.process.returncode}) [{desc}] ---\n")
+                        f_log.write(f"Cmd: {' '.join(ffmpeg_args)}\n")
+                        f_log.write("\n".join(stderr_lines[-30:]) + "\n")
+                except Exception:
+                    pass
+
+                return cmd_success
+            except Exception as e:
+                self.last_ffmpeg_error = str(e)
+                if log_callback:
+                    log_callback(f"[异常] 命令执行出错: {e}")
+                return False
+
+        def _build_transcode_cmd(vcodec: str) -> List[str]:
             first_info = MediaInfo.get_video_info(video_files[0]) if video_files else {}
             in_w = first_info.get("width", 0)
             in_h = first_info.get("height", 0)
             is_portrait = in_h > in_w
 
-            # 确定编码器
-            chosen_vcodec = "libx264"
-            if "nvenc" in encoder.lower():
-                chosen_vcodec = "h264_nvenc"
-            elif "qsv" in encoder.lower():
-                chosen_vcodec = "h264_qsv"
-            elif "amf" in encoder.lower():
-                chosen_vcodec = "h264_amf"
-            elif encoder == "auto":
-                hw = self.check_hardware_encoders()
-                if any("nvenc" in h for h in hw):
-                    chosen_vcodec = "h264_nvenc"
-                elif any("qsv" in h for h in hw):
-                    chosen_vcodec = "h264_qsv"
-                elif any("amf" in h for h in hw):
-                    chosen_vcodec = "h264_amf"
-
-            # 视频滤镜构建 (自适应竖版短剧与横版视频)
             v_filters = []
             if crop_percent > 0:
                 crop_w = f"in_w*{1.0 - crop_percent}"
@@ -265,7 +279,6 @@ class FFmpegMerger:
 
             vf_str = ",".join(v_filters) if v_filters else None
 
-            # 音频滤镜构建
             a_filters = []
             if speed_factor != 1.0:
                 a_filters.append(f"atempo={speed_factor}")
@@ -273,7 +286,7 @@ class FFmpegMerger:
                 a_filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
             af_str = ",".join(a_filters) if a_filters else None
 
-            cmd = [
+            t_cmd = [
                 FFMPEG_PATH,
                 "-y",
                 "-f", "concat",
@@ -281,76 +294,76 @@ class FFmpegMerger:
                 "-i", list_txt_path,
             ]
             if vf_str:
-                cmd.extend(["-vf", vf_str])
-            cmd.extend([
-                "-c:v", chosen_vcodec,
-                "-preset", "veryfast" if chosen_vcodec == "libx264" else "p4",
+                t_cmd.extend(["-vf", vf_str])
+            t_cmd.extend([
+                "-c:v", vcodec,
+                "-preset", "veryfast" if vcodec == "libx264" else "p4",
                 "-b:v", "4500k",
                 "-maxrate", "6000k",
                 "-bufsize", "9000k",
             ])
             if af_str:
-                cmd.extend(["-af", af_str])
-            cmd.extend([
+                t_cmd.extend(["-af", af_str])
+            t_cmd.extend([
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-movflags", "+faststart",
                 output_file
             ])
+            return t_cmd
 
-        if log_callback:
-            log_callback(f"[执行] 启动拼接任务...")
-
-        # 4. 运行并监控进度
+        success = False
         try:
-            self.process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-                encoding='utf-8',
-                errors='ignore',
-                **get_silent_kwargs()
-            )
+            if mode == "direct_copy":
+                first_info = MediaInfo.get_video_info(video_files[0]) if video_files else {}
+                v_codec = first_info.get("codec", "").lower()
+                cmd = [
+                    FFMPEG_PATH,
+                    "-y",
+                    "-f", "concat",
+                    "-safe", "0",
+                    "-i", list_txt_path,
+                    "-c", "copy",
+                    "-avoid_negative_ts", "make_zero",
+                    "-fflags", "+genpts",
+                ]
+                if "hevc" in v_codec or "h265" in v_codec or "bytevc1" in v_codec:
+                    cmd.extend(["-tag:v", "hvc1"])
+                cmd.extend([
+                    "-movflags", "+faststart",
+                    output_file
+                ])
+                success = _execute_cmd(cmd, "极速无损流复制合并 (零重编码)")
+                if not success and not self.is_cancelled:
+                    if log_callback:
+                        log_callback("[提示] 检测到分集码流或时间戳存在微差异，正在自动无缝降级为【标准化智能转码合并】以保证100%成功率...")
+                    t_cmd = _build_transcode_cmd("libx264")
+                    success = _execute_cmd(t_cmd, "标准化 CPU 容错转码合并")
+            else:
+                chosen_vcodec = "libx264"
+                if "nvenc" in encoder.lower():
+                    chosen_vcodec = "h264_nvenc"
+                elif "qsv" in encoder.lower():
+                    chosen_vcodec = "h264_qsv"
+                elif "amf" in encoder.lower():
+                    chosen_vcodec = "h264_amf"
+                elif encoder == "auto":
+                    hw = self.check_hardware_encoders()
+                    if any("nvenc" in h for h in hw):
+                        chosen_vcodec = "h264_nvenc"
+                    elif any("qsv" in h for h in hw):
+                        chosen_vcodec = "h264_qsv"
+                    elif any("amf" in h for h in hw):
+                        chosen_vcodec = "h264_amf"
 
-            time_pattern = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
+                t_cmd = _build_transcode_cmd(chosen_vcodec)
+                success = _execute_cmd(t_cmd, f"智能转码合并 ({chosen_vcodec})")
+                if not success and chosen_vcodec != "libx264" and not self.is_cancelled:
+                    if log_callback:
+                        log_callback(f"[提示] 显卡驱动加速异常，正在自动无损切换为【CPU libx264 稳健编码】继续拼接...")
+                    cpu_cmd = _build_transcode_cmd("libx264")
+                    success = _execute_cmd(cpu_cmd, "CPU libx264 稳健转码合并")
 
-            stderr_lines = []
-            for line in self.process.stdout:
-                if self.is_cancelled:
-                    break
-                line_str = line.strip()
-                stderr_lines.append(line_str)
-                if len(stderr_lines) > 50:
-                    stderr_lines.pop(0)
-                if log_callback and ("frame=" in line_str or "size=" in line_str or "Error" in line_str or "error" in line_str):
-                    log_callback(line_str)
-
-                # 解析进度
-                match = time_pattern.search(line_str)
-                if match and total_duration > 0:
-                    h, m, s = match.groups()
-                    current_sec = int(h) * 3600 + int(m) * 60 + float(s)
-                    progress = min(0.99, current_sec / total_duration)
-                    if progress_callback:
-                        progress_callback(progress, f"已处理: {MediaInfo.format_duration(current_sec)} / {MediaInfo.format_duration(total_duration)}")
-
-            self.process.wait()
-            success = (self.process.returncode == 0) and not self.is_cancelled
-            self.last_ffmpeg_error = "\n".join(stderr_lines[-20:]) if not success else ""
-            
-            # 记录执行日志至 cache/ffmpeg_merge.log
-            try:
-                log_dir = os.path.join(get_base_dir(), "cache")
-                os.makedirs(log_dir, exist_ok=True)
-                with open(os.path.join(log_dir, "ffmpeg_merge.log"), "a", encoding="utf-8") as f_log:
-                    f_log.write(f"\n--- Merge Run {time.strftime('%Y-%m-%d %H:%M:%S')} (ReturnCode={self.process.returncode}) ---\n")
-                    f_log.write(f"Cmd: {' '.join(cmd)}\n")
-                    f_log.write("\n".join(stderr_lines[-30:]) + "\n")
-            except Exception:
-                pass
-            
-            # 清理临时列表
             if os.path.exists(list_txt_path):
                 try:
                     os.remove(list_txt_path)
@@ -369,11 +382,11 @@ class FFmpegMerger:
             else:
                 if log_callback:
                     try:
-                        log_callback(f"[警告] 任务未正常结束 (退出码: {self.process.returncode})")
+                        ret_c = getattr(self.process, 'returncode', 'unknown')
+                        log_callback(f"[警告] 任务未正常结束 (退出码: {ret_c})")
                     except Exception:
                         pass
                 return False
-
         except Exception as e:
             if log_callback:
                 try:
