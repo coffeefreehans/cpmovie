@@ -18,47 +18,16 @@ AI_CACHE_DIR = os.path.join(get_base_dir(), "cache", "ai_backgrounds")
 
 DEFAULT_PROVIDERS = {
     "custom": {
-        "name": "自定义 / OpenAI 兼容接口 (通用标准接口，支持任意中转与自定义端点)",
+        "name": "自定义 / OpenAI 兼容接口",
         "base_url": "https://api.openai.com/v1",
         "default_model": "dall-e-3",
-        "models": [
-            "dall-e-3",
-            "dall-e-2"
-        ]
+        "models": ["dall-e-3", "dall-e-2"]
     },
     "openai": {
-        "name": "OpenAI 官方 (DALL-E 3)",
+        "name": "OpenAI 官方接口",
         "base_url": "https://api.openai.com/v1",
         "default_model": "dall-e-3",
-        "models": [
-            "dall-e-3"
-        ]
-    },
-    "zhipu": {
-        "name": "智谱 AI (CogView-3)",
-        "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "default_model": "cogview-3-plus",
-        "models": [
-            "cogview-3-plus",
-            "cogview-3"
-        ]
-    },
-    "dashscope": {
-        "name": "阿里通义万相 (DashScope)",
-        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "default_model": "wanx-v1",
-        "models": [
-            "wanx-v1"
-        ]
-    },
-    "siliconflow": {
-        "name": "SiliconFlow (FLUX.1 / SDXL)",
-        "base_url": "https://api.siliconflow.cn/v1",
-        "default_model": "black-forest-labs/FLUX.1-schnell",
-        "models": [
-            "black-forest-labs/FLUX.1-schnell",
-            "black-forest-labs/FLUX.1-dev"
-        ]
+        "models": ["dall-e-3"]
     }
 }
 
@@ -137,7 +106,7 @@ class AIService:
                 "prompt": "test connection, solid color background",
                 "n": 1
             }
-            # SiliconFlow 和部分服务商支持 size 参数
+            # 根据模型类型自适应尺寸参数
             if "dall-e" in model.lower():
                 payload["size"] = "1024x1024"
             else:

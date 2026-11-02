@@ -3445,7 +3445,7 @@ class CPMovieApp(ctk.CTk):
         cfg = AIService.load_settings()
         api_key = cfg.get("api_key", "").strip()
         if not api_key:
-            if messagebox.askyesno("未配置 AI 密钥", "您尚未在系统设置中配置 AI 生图密钥！\n\n是否立即前往【⚙️ 引擎与设置】配置？\n(推荐使用 SiliconFlow，免费注册即赠 2000万 Token，支持 FLUX.1)"):
+            if messagebox.askyesno("未配置 AI 密钥", "您尚未在系统设置中配置 AI 生图密钥！\n\n是否立即前往【⚙️ 引擎与设置】进行配置？"):
                 self._switch_page("settings")
             return
 
@@ -5027,15 +5027,15 @@ class CPMovieApp(ctk.CTk):
         r_u.pack(fill="x", padx=16, pady=6)
         ctk.CTkLabel(r_u, text="接口地址 Base URL:", width=130, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.entry_ai_base_url = ctk.CTkEntry(r_u, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        self.entry_ai_base_url.insert(0, self.ai_cfg.get("base_url", "https://api.siliconflow.cn/v1"))
+        self.entry_ai_base_url.insert(0, self.ai_cfg.get("base_url", "https://api.openai.com/v1"))
         self.entry_ai_base_url.pack(side="left", fill="x", expand=True)
 
         # Model
         r_m = ctk.CTkFrame(ai_box, fg_color="transparent")
         r_m.pack(fill="x", padx=16, pady=6)
         ctk.CTkLabel(r_m, text="生图模型 Model:", width=130, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_ai_model = ctk.CTkEntry(r_m, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="black-forest-labs/FLUX.1-schnell")
-        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "black-forest-labs/FLUX.1-schnell"))
+        self.entry_ai_model = ctk.CTkEntry(r_m, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="dall-e-3")
+        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "dall-e-3"))
         self.entry_ai_model.pack(side="left", fill="x", expand=True)
 
         # 按钮与测试状态
@@ -5068,13 +5068,10 @@ class CPMovieApp(ctk.CTk):
         ai_tips = ctk.CTkFrame(ai_card, fg_color="#101015", corner_radius=6)
         ai_tips.pack(fill="x", padx=20, pady=(0, 16))
         tips_t = (
-            "💡 为什么爆款频道封面质感那么高级？\n"
-            "头部出海短剧频道（如香香漫剧、YouTube 百万播放大号）普遍使用 AI 场景重绘（如 FLUX.1 / SDXL / Midjourney）生成专属 16:9 电影级背景，\n"
-            "再叠加人物立绘、国潮 3D 艺术字、4K 金标与红金合集腰带！\n\n"
-            "🔥 极力推荐服务商: SiliconFlow (硅基流动)\n"
-            "1. 国内极速直连免翻墙，新用户注册即赠送 2000 万免费 Token！\n"
-            "2. 官方直接支持 FLUX.1-schnell 极速出海生图模型，单张 16:9 场景图生成仅需 2~4 秒。\n"
-            "3. 注册获取密钥后，粘贴上方并点击【保存 AI 配置】，即可在「爆款封面工坊」中一键直出好莱坞大片级背景！"
+            "💡 AI 影视级场景背景生图使用说明：\n"
+            "1. 支持任何标准 OpenAI 兼容生图接口，包括自建网关、中转代理或官方 API。\n"
+            "2. 在上方填入您的接口地址 (Base URL)、API Key 以及调用的生图模型名称（如 dall-e-3 等），点击【保存 AI 配置】。\n"
+            "3. 配置完成后，在「爆款封面工坊」中即可一键 AI 直出 16:9 (1280x720) 场景背景大底图，自动与标题、金标及角色光影融合。"
         )
         ctk.CTkLabel(
             ai_tips, text=tips_t, justify="left", anchor="w",
