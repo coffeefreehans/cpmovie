@@ -32,6 +32,7 @@ DEFAULT_PROVIDERS = {
 }
 
 GENRE_PROMPTS = {
+    "古装宫廷": "magnificent ancient Chinese imperial palace grand hall at sunset, ornate vermilion pillars, carved golden ornaments, soft silk curtains, warm candle and lantern glow, majestic cinematic atmosphere, 8k resolution, photorealistic, 16:9 widescreen, no text, no characters",
     "修仙玄幻": "cinematic dark fantasy immortal cultivation world, misty mystical towering mountains, storm clouds with golden lightning, floating ancient runes and glowing embers, dramatic volumetric lighting, 8k resolution, photorealistic masterpiece, 16:9 widescreen, no text, no characters",
     "都市豪门": "luxurious modern penthouse interior at night, floor-to-ceiling glass windows overlooking glowing metropolis skyline, warm golden ambient lights, sparkling crystal chandeliers, cinematic shallow depth of field, 8k resolution, photorealistic, 16:9 widescreen, no text, no characters",
     "战神修罗": "epic dramatic battlefield under crimson twilight sky, ruined ancient fortress, embers floating in the dark air, smoke and volumetric rim light, hyper-realistic, dark cinematic atmosphere, 8k resolution, 16:9 widescreen, no text, no characters",
