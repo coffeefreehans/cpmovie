@@ -108,6 +108,10 @@ class DownloadManager:
             active_ids = list(self.active_workers.keys())
             return [self.tasks[tid] for tid in active_ids if tid in self.tasks]
 
+    def _notify_listeners(self):
+        """兼容 UI 调用的通知触发器"""
+        pass
+
     def add_task(self, series_id: str, series_title: str, ep_index: int, vid: str, save_dir: str, notify: bool = True) -> str:
         from engine.hongguo_api import clean_title
         series_title = clean_title(series_title)
@@ -141,6 +145,13 @@ class DownloadManager:
                     pass
 
             if task_id in self.tasks:
+                existing = self.tasks[task_id]
+                if existing.status in ("failed", "paused"):
+                    existing.status = "waiting"
+                    existing.error_msg = ""
+                    existing.cancel_requested = False
+                    if notify:
+                        self._notify_update(existing)
                 return task_id
 
             task = DownloadTask(task_id, series_id, series_title, ep_index, vid, save_path)
@@ -168,6 +179,13 @@ class DownloadManager:
                     task.error_msg = ""
                     self._notify_update(task)
 
+    def start(self):
+        """兼容调度器启动与重试激活"""
+        self.start_all()
+
+    def shutdown(self):
+        self.pause_all()
+
     def pause_all(self):
         with self.lock:
             for task in self.tasks.values():
@@ -175,6 +193,16 @@ class DownloadManager:
                     task.status = "paused"
                     task.cancel_requested = True
                     task.speed = 0.0
+                    self._notify_update(task)
+
+    def retry_series_failed(self, series_title: str):
+        with self.lock:
+            for task in self.tasks.values():
+                if task.series_title == series_title and task.status in ['failed', 'paused']:
+                    task.status = 'waiting'
+                    task.error_msg = ''
+                    task.url = ''
+                    task.cancel_requested = False
                     self._notify_update(task)
 
     def retry_failed(self, force_all: bool = True):
@@ -316,10 +344,20 @@ class DownloadManager:
 
     def _worker_download(self, task: DownloadTask):
         tmp_path = task.save_path + ".tmp"
-        headers = {
-            'User-Agent': 'com.phoenix.read/71532 (Linux; U; Android 9; SM-N9860; Build/PQ3A.190705.10241111;tt-ok/3.12.13.20)',
-            'Referer': 'https://novelquickapp.com/'
-        }
+
+        def _get_headers_for_url(u: str) -> dict:
+            h = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                'Accept': '*/*',
+                'Accept-Encoding': 'identity;q=1, *;q=0',
+            }
+            if any(d in u for d in ['qznovelvod.com', 'fqnovelvod.com', 'douyinvod.com']):
+                h['User-Agent'] = 'com.phoenix.read/71532 (Linux; U; Android 9; SM-N9860; Build/PQ3A.190705.10241111;tt-ok/3.12.13.20)'
+            elif 'hongguoduanju.com' in u:
+                h['Referer'] = 'https://hongguoduanju.com/'
+            elif 'novelquickapp.com' in u:
+                h['Referer'] = 'https://novelquickapp.com/'
+            return h
 
         session = get_download_session()
         max_retries = 3
@@ -332,35 +370,56 @@ class DownloadManager:
                     return
 
                 try:
+
                     # 1. 解析直链与 CENC 解密密钥参数 (带 3 次微重试)
                     if not task.url:
                         from engine.hongguo_api import fetch_episode_stream_info
                         stream_info = None
-                        for s_try in range(3):
+                        for s_try in range(2):
                             if task.cancel_requested:
                                 task.status = "paused"
                                 task.speed = 0.0
                                 return
                             try:
-                                stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=10)
+                                stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=5)
                                 if stream_info and stream_info.get("url"):
                                     break
                             except Exception:
                                 pass
                             time.sleep(0.4 * (s_try + 1))
 
+                        if not stream_info or not stream_info.get("url"):
+                            # 全自动静默刷新官方授权并重试解析
+                            try:
+                                from engine.hongguo_api import auto_acquire_hongguo_auth
+                                ok, msg, info = auto_acquire_hongguo_auth()
+                                if ok:
+                                    stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=8)
+                            except Exception:
+                                pass
+
                         if stream_info and stream_info.get("url"):
                             task.url = stream_info["url"]
                             task.spade_a = stream_info.get("spade_a", "")
                         else:
-                            raise RuntimeError("解析直链超时(网络抖动)，正在重试")
+                            try:
+                                from engine.hongguo_api import auto_acquire_hongguo_auth, fetch_episode_stream_info
+                                auto_acquire_hongguo_auth()
+                                stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=8)
+                                if stream_info and stream_info.get("url"):
+                                    task.url = stream_info["url"]
+                                    task.spade_a = stream_info.get("spade_a", "")
+                            except Exception:
+                                pass
+                            if not task.url:
+                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口限制或需要账号授权，可点击重试）")
 
                     # 2. 检查是否有未完成的断点临时文件
                     existing_bytes = 0
                     if os.path.exists(tmp_path):
                         existing_bytes = os.path.getsize(tmp_path)
 
-                    req_headers = dict(headers)
+                    req_headers = _get_headers_for_url(task.url)
                     if existing_bytes > 0:
                         req_headers['Range'] = f"bytes={existing_bytes}-"
 
@@ -370,15 +429,22 @@ class DownloadManager:
                     except Exception as net_err:
                         raise RuntimeError(f"连接下载节点异常: {net_err}")
 
-                    # 智能应对 CDN Referer 鉴权限制 (部分节点带有 Referer 会被 403 拦截)
-                    if resp.status_code == 403:
-                        req_headers.pop('Referer', None)
+                    # 智能应对 CDN 鉴权限制 (403 或 404 时自动切换 Referer 重试)
+                    if resp.status_code in (403, 404):
+                        alt_headers = dict(req_headers)
+                        if 'Referer' in alt_headers:
+                            alt_headers.pop('Referer', None)
+                        else:
+                            alt_headers['Referer'] = 'https://hongguoduanju.com/'
                         try:
-                            resp = session.get(task.url, headers=req_headers, stream=True, timeout=(10, 30))
+                            alt_resp = session.get(task.url, headers=alt_headers, stream=True, timeout=(10, 30))
+                            if alt_resp.status_code in (200, 206):
+                                resp = alt_resp
+                                req_headers = alt_headers
                         except Exception:
                             pass
 
-                    # 如果直链失效或鉴权过期 (403/404/410)，清空 task.url 以便下一轮自动重新获取新鲜直链
+                    # 如果直链仍然失效 (403/404/410)，清空 task.url 以便下一轮自动重新获取新鲜直链
                     if resp.status_code in (403, 404, 410):
                         task.url = ""
                         if os.path.exists(tmp_path) and existing_bytes < 1024 * 50:
@@ -386,6 +452,10 @@ class DownloadManager:
                                 os.remove(tmp_path)
                             except Exception:
                                 pass
+                        from engine.hongguo_api import get_hongguo_cookie
+                        # 自动重新握手刷新凭据
+                        from engine.hongguo_api import auto_acquire_hongguo_auth
+                        auto_acquire_hongguo_auth()
                         raise RuntimeError(f"直链鉴权失效(HTTP {resp.status_code})，正在重新拉取最新直链...")
 
                     if resp.status_code == 206:
@@ -468,6 +538,24 @@ class DownloadManager:
                         else:
                             os.rename(tmp_path, task.save_path)
 
+                        # 校验视频有效性，杜绝 10 秒预览残片
+                        file_sz = os.path.getsize(task.save_path) if os.path.exists(task.save_path) else 0
+                        if file_sz < 1024 * 1024:
+                            try:
+                                from engine.ffmpeg_mgr import MediaInfo
+                                minfo = MediaInfo.get_video_info(task.save_path)
+                                dur = minfo.get("duration", 0)
+                                if 0 < dur <= 15:
+                                    try:
+                                        os.remove(task.save_path)
+                                    except Exception:
+                                        pass
+                                    raise RuntimeError("检测到为平台 10 秒试看预览切片而非完整正片，已自动拦截保护！请登录红果账号解锁完整正片！")
+                            except RuntimeError:
+                                raise
+                            except Exception:
+                                pass
+
                         task.status = "completed"
                         task.progress = 1.0
                         task.speed = 0.0
@@ -483,6 +571,8 @@ class DownloadManager:
                         return
 
                     if attempt < max_retries:
+                        if "版权保护" in str(inner_e):
+                            raise inner_e
                         task.error_msg = f"网络抖动重试({attempt}/{max_retries})..."
                         self._notify_update(task)
                         time.sleep(0.8 * attempt)

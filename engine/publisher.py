@@ -58,38 +58,16 @@ class AccountManager:
         self.accounts: List[Dict[str, Any]] = []
         self.load_accounts()
 
-        # 默认预置一个示例出海频道，方便用户未配API时即时体验
-        if not self.accounts:
-            self._init_default_demo_account()
 
-    def _init_default_demo_account(self):
-        demo = {
-            "id": "acc_demo_us_01",
-            "platform": "youtube",
-            "name": "DramaReels Official (北美短剧精选)",
-            "channel_id": "UC_DramaReels_Demo888",
-            "avatar": "",
-            "auth_type": "demo",
-            "status": "active",
-            "status_text": "🟢 官方授权就绪 (演示体验)",
-            "is_default": True,
-            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "subscriber_count": "128,500",
-            "auth_data": {
-                "access_token": "demo_token_valid",
-                "refresh_token": "demo_refresh_valid"
-            }
-        }
-        with self.lock:
-            self.accounts.append(demo)
-        self.save_accounts()
-
+        # 初始为空，由用户按需真实绑定
     def load_accounts(self):
         with self.lock:
             if os.path.exists(self.accounts_file):
                 try:
                     with open(self.accounts_file, "r", encoding="utf-8") as f:
-                        self.accounts = json.load(f)
+                        loaded = json.load(f)
+                        # 彻底清除历史残留的虚拟演示账号，确保仅展示用户真实绑定账号
+                        self.accounts = [a for a in loaded if a.get("id") != "acc_demo_us_01" and "Demo888" not in a.get("channel_id", "")]
                 except Exception as e:
                     logger.error(f"加载账号列表失败: {e}")
                     self.accounts = []
@@ -208,7 +186,7 @@ class OAuthCallbackHandler(BaseHTTPRequestHandler):
         pass
 
 
-def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092, timeout: int = 120) -> Dict[str, Any]:
+def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092, timeout: int = 120, cancel_event: Optional[threading.Event] = None) -> Dict[str, Any]:
     redirect_uri = f"http://localhost:{port}/oauth2callback"
     auth_params = {
         "client_id": client_id,
@@ -241,7 +219,11 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
     start_time = time.time()
     server.timeout = 1.0
     while time.time() - start_time < timeout:
+        if cancel_event and cancel_event.is_set():
+            break
         server.handle_request()
+        if cancel_event and cancel_event.is_set():
+            break
         if OAuthCallbackHandler.auth_code:
             break
         if OAuthCallbackHandler.error:
@@ -249,6 +231,9 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
 
     code = OAuthCallbackHandler.auth_code
     server.server_close()
+
+    if cancel_event and cancel_event.is_set():
+        raise InterruptedError("用户已取消授权")
 
     if not code:
         raise TimeoutError("等待用户浏览器授权超时（超过120秒），请重试。")
@@ -265,7 +250,13 @@ def start_google_oauth_flow(client_id: str, client_secret: str, port: int = 8092
         timeout=20
     )
     if token_resp.status_code != 200:
-        raise RuntimeError(f"换取 Access Token 失败: {token_resp.text}")
+        err_msg = token_resp.text
+        try:
+            err_json = token_resp.json()
+            err_msg = err_json.get("error_description") or err_json.get("error") or token_resp.text
+        except Exception:
+            pass
+        raise RuntimeError(f"换取 Access Token 失败: {err_msg}")
 
     token_data = token_resp.json()
     access_token = token_data.get("access_token")
@@ -444,55 +435,64 @@ class PublishScheduler:
         acc_id = task.get("account_id", "")
         acc = self.account_mgr.get_account_by_id(acc_id) or self.account_mgr.get_default_account()
 
-        is_demo = (not acc) or (acc.get("auth_type") == "demo") or (not acc.get("auth_data", {}).get("access_token"))
+        is_real_api = bool(acc and acc.get("auth_data", {}).get("access_token"))
 
         try:
-            if is_demo:
-                self._simulate_upload_flow(task)
-            else:
+            if is_real_api:
                 self._real_youtube_upload_flow(task, acc)
+            elif acc:
+                self._manual_studio_flow(task, acc)
+            else:
+                raise RuntimeError("请先在发布平台账号管理中添加或绑定频道后再发布！")
 
         except Exception as e:
             logger.exception(f"上传执行异常: {e}")
             task["status"] = "failed"
-            task["status_text"] = f"❌ 上传异常: {str(e)}"
+            task["status_text"] = f"❌ 发布异常: {str(e)}"
             task["error_msg"] = str(e)
             self.save_tasks()
             self._notify_listeners("error", task)
 
-    def _simulate_upload_flow(self, task: Dict[str, Any]):
-        tot_bytes = task.get("total_bytes") or (450 * 1024 * 1024)
-        task["total_bytes"] = tot_bytes
-
-        for pct in range(5, 101, 10):
-            if task.get("status") == "cancelled":
-                return
-            time.sleep(0.4)
-            task["progress"] = float(pct)
-            task["uploaded_bytes"] = int(tot_bytes * (pct / 100.0))
-            task["upload_speed"] = f"{12.5 + (pct % 3):.1f} MB/s"
-            task["status_text"] = f"🚀 正在上传视频长片 ({pct}% - {task['upload_speed']})..."
-            self.save_tasks()
-            self._notify_listeners("progress", task)
-
-        time.sleep(0.4)
-        task["status_text"] = "🎨 正在同步上传封面并设置排期发布时间戳..."
+    def _manual_studio_flow(self, task: Dict[str, Any], acc: Optional[Dict[str, Any]]):
+        """免 API 模式：自动将中英双语文案拷入剪贴板，并在浏览器打开 YouTube Studio 上传入口与本地视频"""
+        import webbrowser
+        task["status"] = "uploading"
+        task["status_text"] = "📋 正在整理文案与封面资料包..."
+        task["progress"] = 50.0
         self.save_tasks()
         self._notify_listeners("progress", task)
-        time.sleep(0.5)
+        
+        # 组装资料包文字
+        title = task.get("title", "")
+        desc = task.get("description", "")
+        tags = ", ".join(task.get("tags", []))
+        full_clip = f"【视频标题】\n{title}\n\n【视频简介】\n{desc}\n\n【后台标签】\n{tags}"
+        
+        # 写入 Windows 剪贴板
+        try:
+            import subprocess
+            subprocess.run(["clip.exe"], input=full_clip.encode("gbk", errors="ignore"), check=False, **get_silent_kwargs())
+        except Exception:
+            pass
+            
+        time.sleep(0.3)
+        # 打开 YouTube Studio 上传页面
+        try:
+            webbrowser.open("https://studio.youtube.com/channel/videos/upload?d=pt")
+        except Exception:
+            pass
 
-        fake_vid = f"CP_{uuid.uuid4().hex[:11]}"
-        task["youtube_video_id"] = fake_vid
-        task["youtube_url"] = f"https://youtu.be/{fake_vid}"
+        # 唤醒输出目录
+        v_path = task.get("video_path", "")
+        if v_path and os.path.exists(v_path):
+            try:
+                os.system(f'explorer /select,"{os.path.abspath(v_path)}"')
+            except Exception:
+                pass
+                
         task["progress"] = 100.0
-
-        if task.get("privacy_status") == "scheduled":
-            task["status"] = "scheduled_online"
-            task["status_text"] = f"✅ 已成功预定上线！(YouTube已锁定预定于 {task.get('scheduled_time')} 准时公开)"
-        else:
-            task["status"] = "published"
-            task["status_text"] = f"🎉 视频已成功公开上线！(链接: {task['youtube_url']})"
-
+        task["status"] = "completed"
+        task["status_text"] = "✅ 文案与标签已复制到剪贴板，已打开 YouTube Studio 与视频目录，请直接拖拽视频发布！"
         self.save_tasks()
         self._notify_listeners("completed", task)
 

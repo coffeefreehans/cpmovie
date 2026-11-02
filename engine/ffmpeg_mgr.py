@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import re
 import json
 import subprocess
@@ -102,26 +103,30 @@ class MediaInfo:
         return f"{m:02d}:{s:02d}"
 
 class FFmpegMerger:
+    format_duration = staticmethod(MediaInfo.format_duration)
+
     def __init__(self):
         self.process: Optional[subprocess.Popen] = None
         self.is_cancelled = False
+        self.last_ffmpeg_error = ''
 
     def check_hardware_encoders(self) -> List[str]:
-        """检测当前系统支持的硬件编码器"""
-        encoders = ["libx264 (CPU优质编码)"]
-        try:
-            cmd = [FFMPEG_PATH, "-hide_banner", "-encoders"]
-            res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', **get_silent_kwargs())
-            output = res.stdout
-            if "h264_nvenc" in output:
-                encoders.insert(0, "h264_nvenc (NVIDIA显卡硬件极速加速)")
-            if "h264_qsv" in output:
-                encoders.append("h264_qsv (Intel核显加速)")
-            if "h264_amf" in output:
-                encoders.append("h264_amf (AMD显卡加速)")
-        except Exception:
-            pass
-        return encoders
+        """真实检测当前系统和显卡硬件驱动是否真正支持硬件编码器"""
+        valid_encoders = ["libx264 (CPU优质编码)"]
+        candidates = [
+            ("h264_nvenc", "h264_nvenc (NVIDIA显卡硬件极速加速)"),
+            ("h264_qsv", "h264_qsv (Intel核显加速)"),
+            ("h264_amf", "h264_amf (AMD显卡加速)")
+        ]
+        for enc_name, label in candidates:
+            try:
+                cmd = [FFMPEG_PATH, "-f", "lavfi", "-i", "nullsrc=s=64x64:d=0.05", "-c:v", enc_name, "-f", "null", "-"]
+                res = subprocess.run(cmd, capture_output=True, text=True, **get_silent_kwargs())
+                if res.returncode == 0:
+                    valid_encoders.insert(0, label)
+            except Exception:
+                pass
+        return valid_encoders
 
     def cancel(self):
         self.is_cancelled = True
@@ -166,12 +171,29 @@ class FFmpegMerger:
             log_callback(f"[信息] 使用合并模式: {'【极速无损合并 (零重编码，几十秒完成)】' if mode == 'direct_copy' else '【智能标准化转码合并】'}")
 
         # 2. 生成 concat 文件列表
-        list_txt_path = os.path.join(os.path.dirname(output_file), "_temp_concat_list.txt")
+        out_dir = os.path.dirname(os.path.abspath(output_file))
+        os.makedirs(out_dir, exist_ok=True)
+
+        # 预先检测目标输出文件是否被外部视频播放器或系统独占锁定
+        if os.path.exists(output_file):
+            try:
+                with open(output_file, 'a+b') as test_lock:
+                    pass
+            except PermissionError:
+                lock_msg = f"目标文件正在被视频播放器或其他程序占用: {os.path.basename(output_file)}，请先关闭正在播放的播放器窗口或更换输出文件名！"
+                self.last_ffmpeg_error = lock_msg
+                if log_callback:
+                    log_callback(f"[错误] {lock_msg}")
+                return False
+            except Exception:
+                pass
+
+        list_txt_path = os.path.join(out_dir, "_temp_concat_list.txt")
         try:
             with open(list_txt_path, "w", encoding="utf-8") as lf:
                 for vf in video_files:
-                    # FFmpeg 要求转义单引号
-                    escaped = vf.replace("'", "'\\''")
+                    # 使用标准正斜杠路径并转义单引号，杜绝 Windows 反斜杠转义引起的路径解析失败
+                    escaped = os.path.abspath(vf).replace('\\', '/').replace("'", "'\\''")
                     lf.write(f"file '{escaped}'\n")
         except Exception as e:
             if log_callback:
@@ -181,8 +203,11 @@ class FFmpegMerger:
         # 3. 构建 FFmpeg 命令
         creation_flag = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
-        if mode == "direct_copy" and crop_percent == 0.0 and speed_factor == 1.0 and not normalize_audio:
-            # 极速流复制合并 (无损，保留所有字幕、音频流)
+        if mode == "direct_copy":
+            # 极速流复制合并 (零重编码，几十秒完成，100%保留画质与内嵌字幕)
+            # 自动探测第一个视频流是否为 HEVC，如果是则附加 -tag:v hvc1 保证 100% 写入标准 MP4 容器
+            first_info = MediaInfo.get_video_info(video_files[0]) if video_files else {}
+            v_codec = first_info.get("codec", "").lower()
             cmd = [
                 FFMPEG_PATH,
                 "-y",
@@ -190,39 +215,55 @@ class FFmpegMerger:
                 "-safe", "0",
                 "-i", list_txt_path,
                 "-c", "copy",
+                "-avoid_negative_ts", "make_zero",
+                "-fflags", "+genpts",
+            ]
+            if "hevc" in v_codec or "h265" in v_codec or "bytevc1" in v_codec:
+                cmd.extend(["-tag:v", "hvc1"])
+            cmd.extend([
                 "-movflags", "+faststart",
                 output_file
-            ]
+            ])
         else:
             # 智能转码合并：支持微裁切、微变速、音量标准化，保留原片字幕流
+            first_info = MediaInfo.get_video_info(video_files[0]) if video_files else {}
+            in_w = first_info.get("width", 0)
+            in_h = first_info.get("height", 0)
+            is_portrait = in_h > in_w
+
             # 确定编码器
             chosen_vcodec = "libx264"
             if "nvenc" in encoder.lower():
                 chosen_vcodec = "h264_nvenc"
             elif "qsv" in encoder.lower():
                 chosen_vcodec = "h264_qsv"
+            elif "amf" in encoder.lower():
+                chosen_vcodec = "h264_amf"
             elif encoder == "auto":
                 hw = self.check_hardware_encoders()
                 if any("nvenc" in h for h in hw):
                     chosen_vcodec = "h264_nvenc"
+                elif any("qsv" in h for h in hw):
+                    chosen_vcodec = "h264_qsv"
+                elif any("amf" in h for h in hw):
+                    chosen_vcodec = "h264_amf"
 
-            # 视频滤镜构建
+            # 视频滤镜构建 (自适应竖版短剧与横版视频)
             v_filters = []
             if crop_percent > 0:
-                # 裁切四周 (例如 2%)
                 crop_w = f"in_w*{1.0 - crop_percent}"
                 crop_h = f"in_h*{1.0 - crop_percent}"
                 v_filters.append(f"crop={crop_w}:{crop_h}")
-                v_filters.append("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2")
-            else:
-                v_filters.append("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2")
+                if is_portrait:
+                    v_filters.append("scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2")
+                else:
+                    v_filters.append("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2")
 
             if speed_factor != 1.0:
-                # 视频微加速 pts
                 pts_scale = 1.0 / speed_factor
                 v_filters.append(f"setpts={pts_scale}*PTS")
 
-            vf_str = ",".join(v_filters)
+            vf_str = ",".join(v_filters) if v_filters else None
 
             # 音频滤镜构建
             a_filters = []
@@ -238,13 +279,16 @@ class FFmpegMerger:
                 "-f", "concat",
                 "-safe", "0",
                 "-i", list_txt_path,
-                "-vf", vf_str,
+            ]
+            if vf_str:
+                cmd.extend(["-vf", vf_str])
+            cmd.extend([
                 "-c:v", chosen_vcodec,
-                "-preset", "fast" if chosen_vcodec == "libx264" else "p4",
+                "-preset", "veryfast" if chosen_vcodec == "libx264" else "p4",
                 "-b:v", "4500k",
                 "-maxrate", "6000k",
                 "-bufsize", "9000k",
-            ]
+            ])
             if af_str:
                 cmd.extend(["-af", af_str])
             cmd.extend([
@@ -271,11 +315,15 @@ class FFmpegMerger:
 
             time_pattern = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
 
+            stderr_lines = []
             for line in self.process.stdout:
                 if self.is_cancelled:
                     break
                 line_str = line.strip()
-                if log_callback and ("frame=" in line_str or "size=" in line_str or "Error" in line_str):
+                stderr_lines.append(line_str)
+                if len(stderr_lines) > 50:
+                    stderr_lines.pop(0)
+                if log_callback and ("frame=" in line_str or "size=" in line_str or "Error" in line_str or "error" in line_str):
                     log_callback(line_str)
 
                 # 解析进度
@@ -289,6 +337,18 @@ class FFmpegMerger:
 
             self.process.wait()
             success = (self.process.returncode == 0) and not self.is_cancelled
+            self.last_ffmpeg_error = "\n".join(stderr_lines[-20:]) if not success else ""
+            
+            # 记录执行日志至 cache/ffmpeg_merge.log
+            try:
+                log_dir = os.path.join(get_base_dir(), "cache")
+                os.makedirs(log_dir, exist_ok=True)
+                with open(os.path.join(log_dir, "ffmpeg_merge.log"), "a", encoding="utf-8") as f_log:
+                    f_log.write(f"\n--- Merge Run {time.strftime('%Y-%m-%d %H:%M:%S')} (ReturnCode={self.process.returncode}) ---\n")
+                    f_log.write(f"Cmd: {' '.join(cmd)}\n")
+                    f_log.write("\n".join(stderr_lines[-30:]) + "\n")
+            except Exception:
+                pass
             
             # 清理临时列表
             if os.path.exists(list_txt_path):
@@ -301,14 +361,23 @@ class FFmpegMerger:
                 if progress_callback:
                     progress_callback(1.0, "合并完成！")
                 if log_callback:
-                    log_callback(f"🎉 视频合并圆满成功！输出文件: {output_file}")
+                    try:
+                        log_callback(f"[成功] 视频合并圆满成功！输出文件: {output_file}")
+                    except Exception:
+                        pass
                 return True
             else:
                 if log_callback:
-                    log_callback(f"[警告] 任务未正常结束 (退出码: {self.process.returncode})")
+                    try:
+                        log_callback(f"[警告] 任务未正常结束 (退出码: {self.process.returncode})")
+                    except Exception:
+                        pass
                 return False
 
         except Exception as e:
             if log_callback:
-                log_callback(f"[异常] 执行出错: {e}")
+                try:
+                    log_callback(f"[异常] 执行出错: {e}")
+                except Exception:
+                    pass
             return False

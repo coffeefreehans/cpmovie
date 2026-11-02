@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('D:/Projects/wiki-projects/projects/cpmovie/assets', 'assets'), ('D:/Projects/wiki-projects/projects/cpmovie/engine', 'engine'), ('D:/Projects/wiki-projects/projects/cpmovie/bin', 'bin')]
+datas = [('D:/wiki-projects/cpmovie/assets', 'assets'), ('D:/wiki-projects/cpmovie/engine', 'engine'), ('D:/wiki-projects/cpmovie/bin', 'bin')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('customtkinter')
@@ -49,7 +49,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:/Projects/wiki-projects/projects/cpmovie/assets/app.ico'],
+    icon=['D:/wiki-projects/cpmovie/assets/app.ico'],
 )
 coll = COLLECT(
     exe,
