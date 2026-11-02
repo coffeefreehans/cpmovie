@@ -130,8 +130,11 @@ class CPMovieApp(ctk.CTk):
         # 默认保存路径
         self.default_download_dir = os.path.join(current_dir, "downloads")
         self.default_output_dir = os.path.join(current_dir, "output")
+        self.default_materials_dir = os.path.join(self.default_output_dir, "materials")
         os.makedirs(self.default_download_dir, exist_ok=True)
         os.makedirs(self.default_output_dir, exist_ok=True)
+        os.makedirs(self.default_materials_dir, exist_ok=True)
+        self.last_materials_dir = ""
 
         # 收藏夹持久化
         self.favorites_file = os.path.join(current_dir, "cache", "favorites.json")
@@ -3226,12 +3229,30 @@ class CPMovieApp(ctk.CTk):
         self.combo_thumb_genre.set("修仙玄幻")
         self.combo_thumb_genre.pack(side="right", fill="x", expand=True, padx=(8, 0))
 
-        # 提示词
+        # 提示词微调与快速复制栏
+        r_p_row = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
+        r_p_row.pack(fill="x", padx=10, pady=3)
         self.entry_thumb_prompt = ctk.CTkEntry(
-            ai_bg_box, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            r_p_row, height=28, font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             placeholder_text="可选微调提示词 (如: 仙侠云海、霓虹暗夜)..."
         )
-        self.entry_thumb_prompt.pack(fill="x", padx=10, pady=3)
+        self.entry_thumb_prompt.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        self.btn_copy_thumb_prompt = ctk.CTkButton(
+            r_p_row, text="📋 复制生图提示词", width=116, height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            fg_color="#0284c7", hover_color="#0369a1",
+            command=self._on_copy_thumb_prompt
+        )
+        self.btn_copy_thumb_prompt.pack(side="left", padx=(0, 4))
+
+        self.btn_view_thumb_prompt = ctk.CTkButton(
+            r_p_row, text="👁️ 查看", width=46, height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            fg_color="#334155", hover_color="#475569",
+            command=self._on_view_full_prompt_dialog
+        )
+        self.btn_view_thumb_prompt.pack(side="left")
 
         # 操作按钮行
         r_ai_btns = ctk.CTkFrame(ai_bg_box, fg_color="transparent")
@@ -3301,6 +3322,26 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkButton(ctrl_frame, text="✨ 立即渲染生成封面", height=36, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=self._on_generate_thumbnail).pack(fill="x", padx=16, pady=4)
         ctk.CTkButton(ctrl_frame, text="💾 导出 YouTube 1280x720 封面", height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, command=self._on_save_thumbnail).pack(fill="x", padx=16, pady=5)
         self.btn_open_saved_thumb = ctk.CTkButton(ctrl_frame, text="📂 打开已导出封面", height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#1e293b", hover_color="#334155", command=self._on_open_saved_thumb)
+
+        self.btn_export_materials = ctk.CTkButton(
+            ctrl_frame,
+            text="📦 一键导出全套材料包 (图片+提示词)",
+            height=38,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color="#d97706", hover_color="#b45309",
+            command=self._on_export_thumbnail_materials
+        )
+        self.btn_export_materials.pack(fill="x", padx=16, pady=5)
+
+        self.btn_open_materials = ctk.CTkButton(
+            ctrl_frame,
+            text="📂 打开封面材料包文件夹",
+            height=30,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#1e293b", hover_color="#334155",
+            command=self._on_open_materials_dir
+        )
+
         self.btn_send_thumb_to_pub = ctk.CTkButton(
             ctrl_frame, text="🚀 将封面送往发布中心", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
@@ -3565,6 +3606,179 @@ class CPMovieApp(ctk.CTk):
             os.system(f'explorer /select,"{os.path.abspath(f)}"')
         elif os.path.exists(self.default_output_dir):
             os.startfile(self.default_output_dir)
+
+    def _on_copy_thumb_prompt(self):
+        """一键复制当前 AI 场景生图的完整标准英文提示词到系统剪贴板"""
+        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
+        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        drama_title = self.current_drama_title or "短剧"
+        pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(pos_p)
+            self.show_toast("📋 AI 场景生图英文提示词已复制到剪贴板！可直接粘贴至 Midjourney / SD / Web 端使用")
+        except Exception as e:
+            messagebox.showerror("剪贴板异常", f"无法写入剪贴板: {e}")
+
+    def _on_view_full_prompt_dialog(self):
+        """弹出提示词详情预览窗口，支持查看与单独复制正向/负向提示词"""
+        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
+        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        drama_title = self.current_drama_title or "短剧"
+        pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
+
+        dlg = ctk.CTkToplevel(self)
+        dlg.title(f"AI 生图提示词与文案详情 - 《{drama_title}》")
+        dlg.geometry("720x580")
+        dlg.attributes("-topmost", True)
+        dlg.configure(fg_color=COLOR_BG)
+
+        f_main = ctk.CTkFrame(dlg, fg_color="transparent")
+        f_main.pack(fill="both", expand=True, padx=20, pady=20)
+
+        ctk.CTkLabel(
+            f_main, text="🎨 16:9 场景生图完整标准英文提示词 (Prompt)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), text_color="#38bdf8"
+        ).pack(anchor="w", pady=(0, 6))
+
+        txt_pos = ctk.CTkTextbox(f_main, height=130, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        txt_pos.insert("1.0", pos_p)
+        txt_pos.pack(fill="x", pady=(0, 6))
+
+        r_copy_pos = ctk.CTkFrame(f_main, fg_color="transparent")
+        r_copy_pos.pack(fill="x", pady=(0, 12))
+        def _copy_pos():
+            self.clipboard_clear()
+            self.clipboard_append(pos_p)
+            self.show_toast("📋 正向提示词已复制！")
+        ctk.CTkButton(r_copy_pos, text="📋 复制正向提示词", width=140, height=30, fg_color="#0284c7", hover_color="#0369a1", command=_copy_pos).pack(side="left")
+
+        ctk.CTkLabel(
+            f_main, text="🚫 负向排除提示词 (Negative Prompt)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), text_color="#ef4444"
+        ).pack(anchor="w", pady=(0, 6))
+
+        txt_neg = ctk.CTkTextbox(f_main, height=75, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        txt_neg.insert("1.0", neg_p)
+        txt_neg.pack(fill="x", pady=(0, 6))
+
+        r_copy_neg = ctk.CTkFrame(f_main, fg_color="transparent")
+        r_copy_neg.pack(fill="x", pady=(0, 12))
+        def _copy_neg():
+            self.clipboard_clear()
+            self.clipboard_append(neg_p)
+            self.show_toast("📋 负向提示词已复制！")
+        ctk.CTkButton(r_copy_neg, text="📋 复制负向提示词", width=140, height=30, fg_color="#334155", hover_color="#475569", command=_copy_neg).pack(side="left")
+
+        # 推荐 YouTube 标题
+        ctk.CTkLabel(
+            f_main, text="🚀 YouTube 头部出海爆款标题推荐 (点击一键复制)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_SUCCESS
+        ).pack(anchor="w", pady=(0, 6))
+
+        badge = self.entry_badge.get().strip() if hasattr(self, "entry_badge") else "1-80 纯享合集"
+        sub_t = self.entry_sub_title.get().strip() if hasattr(self, "entry_sub_title") else ""
+        ep_c = self.current_drama_ep_count
+        yt_titles = [
+            f"《{drama_title}》{badge}，一口气从头爽到尾！超清4K完整版 #短剧 #爽剧合集",
+            f"《{drama_title}》全集纯享无删减大合集，全程高能逆袭疯狂打脸！",
+            f"[{sub_t}] 《{drama_title}》1-{ep_c if ep_c else '全'}集 纯享全集，4小时一口气看个够！"
+        ]
+        for t_idx, yt_t in enumerate(yt_titles):
+            r_t = ctk.CTkFrame(f_main, fg_color="#181820", corner_radius=6)
+            r_t.pack(fill="x", pady=3)
+            ctk.CTkLabel(r_t, text=yt_t, font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color="#cbd5e1").pack(side="left", padx=10, pady=6)
+            def _make_copy(txt=yt_t):
+                def _c():
+                    self.clipboard_clear()
+                    self.clipboard_append(txt)
+                    self.show_toast("📋 爆款标题已复制！")
+                return _c
+            ctk.CTkButton(r_t, text="复制", width=55, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=10), fg_color="#27272a", hover_color="#3f3f46", command=_make_copy()).pack(side="right", padx=10)
+
+    def _on_export_thumbnail_materials(self):
+        """一键导出封面全套材料包 (原片海报、透明抠图立绘、16:9背景图、合成封面、提示词与文案清单)"""
+        drama_title = self.current_drama_title or self.entry_main_title.get().strip() or "短剧"
+        ep_count = self.current_drama_ep_count
+        main_t = self.entry_main_title.get().strip() if hasattr(self, "entry_main_title") else drama_title
+        sub_t = self.entry_sub_title.get().strip() if hasattr(self, "entry_sub_title") else ""
+        badge = self.entry_badge.get().strip() if hasattr(self, "entry_badge") else ""
+        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
+        bg_style = self.combo_bg_style.get().split()[0] if hasattr(self, "combo_bg_style") else "crimson_war"
+        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        show_4k = bool(self.sw_4k_badge.get()) if hasattr(self, "sw_4k_badge") else True
+
+        if not self.current_thumbnail:
+            self._on_generate_thumbnail()
+
+        base_mat_dir = getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials"))
+        os.makedirs(base_mat_dir, exist_ok=True)
+        suggested_folder_name = f"《{clean_title(drama_title)}》_封面全套材料包"
+
+        chosen_dir = filedialog.askdirectory(
+            title="选择材料图片与提示词文案导出目录",
+            initialdir=base_mat_dir
+        )
+        if not chosen_dir:
+            return
+
+        if not chosen_dir.endswith(suggested_folder_name):
+            pkg_dir = os.path.join(chosen_dir, suggested_folder_name)
+        else:
+            pkg_dir = chosen_dir
+
+        ok, msg, files = ThumbnailGenerator.export_materials_bundle(
+            output_dir=pkg_dir,
+            drama_title=drama_title,
+            ep_count=ep_count,
+            main_title=main_t,
+            sub_title=sub_t,
+            badge_text=badge,
+            style_genre=genre,
+            bg_style=bg_style,
+            custom_prompt=custom_p,
+            char_img=self.char_img_obj,
+            orig_cover_path=self.current_drama_cover_path,
+            custom_bg=self.custom_ai_bg,
+            final_thumbnail=self.current_thumbnail,
+            show_4k=show_4k
+        )
+
+        if ok:
+            self.last_materials_dir = pkg_dir
+            if hasattr(self, "btn_open_materials"):
+                self.btn_open_materials.pack(fill="x", padx=16, pady=(4, 0))
+
+            file_list_str = "\n".join(f"  • {f}" for f in files)
+            messagebox.showinfo(
+                "全套材料包导出成功",
+                f"🎉 《{drama_title}》封面全套材料包与提示词文案已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！"
+            )
+            try:
+                os.startfile(pkg_dir)
+            except Exception:
+                pass
+            self.show_toast(f"✅ 《{drama_title}》全套封面材料包导出成功！")
+        else:
+            messagebox.showerror("导出失败", f"材料包导出遇到异常:\n{msg}")
+
+    def _on_open_materials_dir(self):
+        f = getattr(self, "last_materials_dir", "")
+        if f and os.path.exists(f):
+            os.startfile(f)
+        elif hasattr(self, "default_materials_dir") and os.path.exists(self.default_materials_dir):
+            os.startfile(self.default_materials_dir)
+        elif os.path.exists(self.default_output_dir):
+            os.startfile(self.default_output_dir)
+
+    def _on_change_materials_dir(self):
+        d = filedialog.askdirectory(title="选择封面素材默认导出目录", initialdir=self.default_materials_dir)
+        if d:
+            self.default_materials_dir = d
+            if hasattr(self, "set_entry_mat_dir"):
+                self.set_entry_mat_dir.delete(0, "end")
+                self.set_entry_mat_dir.insert(0, d)
+            self.show_toast("✅ 封面素材默认导出目录已更新！")
 
     # =========================================================================
     # 模块 5: 视频文案资料包 (YouTube 中英双语发布套件)
@@ -5113,11 +5327,36 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(dir_frame, text="分集默认下载保存目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=16, pady=(12, 4))
         r_dir = ctk.CTkFrame(dir_frame, fg_color="transparent")
-        r_dir.pack(fill="x", padx=16, pady=(0, 12))
+        r_dir.pack(fill="x", padx=16, pady=(0, 8))
         self.set_entry_dir = ctk.CTkEntry(r_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.set_entry_dir.insert(0, self.default_download_dir)
         self.set_entry_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ctk.CTkButton(r_dir, text="更改目录", width=90, height=32, fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=self._on_change_download_dir).pack(side="left")
+
+        # 封面素材与提示词文案导出设置
+        ctk.CTkLabel(dir_frame, text="📦 爆款封面工坊 · 素材图片与生图提示词默认导出目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color="#38bdf8").pack(anchor="w", padx=16, pady=(10, 4))
+        r_mat_dir = ctk.CTkFrame(dir_frame, fg_color="transparent")
+        r_mat_dir.pack(fill="x", padx=16, pady=(0, 8))
+        self.set_entry_mat_dir = ctk.CTkEntry(r_mat_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        self.set_entry_mat_dir.insert(0, getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials")))
+        self.set_entry_mat_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkButton(r_mat_dir, text="更改目录", width=90, height=32, fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=self._on_change_materials_dir).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(r_mat_dir, text="📂 打开目录", width=90, height=32, fg_color="#1e293b", hover_color="#334155", command=self._on_open_materials_dir).pack(side="left")
+
+        r_mat_acts = ctk.CTkFrame(dir_frame, fg_color="transparent")
+        r_mat_acts.pack(fill="x", padx=16, pady=(2, 12))
+        ctk.CTkButton(
+            r_mat_acts, text="📦 一键导出当前短剧全套材料包 (图片+提示词)", height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#d97706", hover_color="#b45309",
+            command=self._on_export_thumbnail_materials
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            r_mat_acts, text="📋 一键复制 AI 完整英文提示词", height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#0284c7", hover_color="#0369a1",
+            command=self._on_copy_thumb_prompt
+        ).pack(side="left")
 
         # 提示卡片
         tips_card = ctk.CTkFrame(card, fg_color="#111116", corner_radius=8, border_width=1, border_color=COLOR_BORDER)

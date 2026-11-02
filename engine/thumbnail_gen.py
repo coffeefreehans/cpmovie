@@ -1,7 +1,9 @@
 import os
 import math
+import shutil
+import time
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple, List, Dict, Any
 
 class ThumbnailGenerator:
     WIDTH = 1280
@@ -671,3 +673,168 @@ class ThumbnailGenerator:
         if "character_image" in kwargs and character_image is None:
             character_image = kwargs.pop("character_image")
         return cls.generate_viral_thumbnail(character_img=character_image, **kwargs)
+
+    @classmethod
+    def export_materials_bundle(
+        cls,
+        output_dir: str,
+        drama_title: str,
+        ep_count: int = 0,
+        main_title: str = "",
+        sub_title: str = "",
+        badge_text: str = "",
+        style_genre: str = "修仙玄幻",
+        bg_style: str = "crimson_war",
+        custom_prompt: str = "",
+        char_img: Optional[Image.Image] = None,
+        orig_cover_path: Optional[str] = None,
+        custom_bg: Optional[Image.Image] = None,
+        final_thumbnail: Optional[Image.Image] = None,
+        show_4k: bool = True
+    ) -> Tuple[bool, str, List[str]]:
+        """
+        一键导出全套封面设计材料包与提示词文案：
+        1. 00_封面提示词与设计文案.txt (包含正向提示词、负向提示词、推荐生图参数、YouTube 爆款标题推荐)
+        2. 01_原片海报.jpg (原始宣发封面海报)
+        3. 02_人物透明立绘.png (AI 智能抠图纯净透明角色立绘 RGBA)
+        4. 03_场景背景大图.png (16:9 场景背景大图 1280x720)
+        5. 04_爆款封面合成图.jpg (YouTube 标准 1280x720 最终合成爆款封面)
+        6. 04_爆款封面合成图.png (爆款封面无损高保真版 1280x720)
+        """
+        try:
+            from engine.ai_service import AIService
+            out_dir = os.path.abspath(output_dir)
+            os.makedirs(out_dir, exist_ok=True)
+            exported_files = []
+
+            # 1. 生成 00_封面提示词与设计文案.txt
+            pos_prompt, neg_prompt = AIService.build_full_prompt(drama_title, style_genre, custom_prompt)
+            now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+
+            main_t_show = main_title or drama_title or "短剧"
+            sub_t_show = sub_title or "THE LEGEND RETURNS · AWAKEN"
+            badge_show = badge_text or (f"1-{ep_count} 纯享合集" if ep_count else "1-80 纯享合集")
+
+            txt_lines = [
+                "=" * 80,
+                f"🎬 《{drama_title or '短剧'}》 YouTube 头部爆款出海短剧 - 封面全套材料包与设计提示词清单",
+                "=" * 80,
+                f"生成时间: {now_str}",
+                f"短剧名称: 《{drama_title or '短剧'}》",
+                f"总集数: {ep_count if ep_count else '多'} 集",
+                "",
+                "-" * 80,
+                "一、爆款封面核心设计排版文案 (Design Typography & Copywriting)",
+                "-" * 80,
+                f"【主标题 (Main Title)】: {main_t_show}",
+                f"【副标题 (Hook Subtitle)】: {sub_t_show}",
+                f"【爆款合集腰带 (Badge Pill)】: {badge_show}",
+                f"【4K 金属金标 (4K Ultra HD)】: {'已启用 (右上角 4K ULTRA HD 金属立体金标)' if show_4k else '未启用'}",
+                f"【视觉风格基调】: 题材: {style_genre} | 背景色调: {bg_style}",
+                "",
+                "-" * 80,
+                "二、AI 场景生图 - 标准正向提示词 (Positive Prompt - 可直接粘贴至 Midjourney / SD / Flux / DALL-E)",
+                "-" * 80,
+                pos_prompt,
+                "",
+                "-" * 80,
+                "三、AI 场景生图 - 标准负面提示词 (Negative Prompt)",
+                "-" * 80,
+                neg_prompt,
+                "",
+                "-" * 80,
+                "四、AI 生图推荐参数配置 (Recommended Generation Settings)",
+                "-" * 80,
+                "画幅比例 (Aspect Ratio): 16:9 (1280x720 / 1920x1080 / 1792x1024)",
+                "生图模型推荐: FLUX.1-schnell / FLUX.1-dev / Midjourney v6 / SDXL / DALL-E 3",
+                "采样方法 (Sampler): Euler a / DPM++ 2M Karras",
+                "采样步数 (Steps): 25 ~ 35 步",
+                "提示词引导系数 (CFG Scale): 6.0 ~ 7.5",
+                "",
+                "-" * 80,
+                "五、YouTube 头部爆款标题推荐 (High-CTR Title Templates)",
+                "-" * 80,
+                f"1. 《{drama_title}》{badge_show}，一口气从头爽到尾！超清4K完整版 #短剧 #爽剧合集",
+                f"2. 《{drama_title}》全集纯享无删减大合集，全程高能逆袭疯狂打脸！",
+                f"3. 《{drama_title}》第一季完整版合集，逆袭觉醒最强神王！一口气看完",
+                f"4. [{sub_t_show}] 《{drama_title}》1-{ep_count if ep_count else '全'}集 纯享全集，4小时一口气看个够！",
+                "",
+                "-" * 80,
+                "六、全套材料包文件说明 (Material Files Checklist)",
+                "-" * 80,
+                "00_封面提示词与设计文案.txt   -> 完整的生图提示词、负向提示词与爆款标题文案",
+                "01_原片海报.jpg             -> 剧集原始宣发海报/封面大图",
+                "02_人物透明立绘.png          -> 经 AI 智能抠图分离的纯净角色透明免抠图 (带 Alpha 通道)",
+                "03_场景背景大图.png          -> 16:9 超清电影级场景背景底图 (1280x720)",
+                "04_爆款封面合成图.jpg        -> 工业级出海短剧合成标准爆款封面图 (1280x720)",
+                "04_爆款封面合成图.png        -> 爆款封面无损高保真版 (1280x720)",
+                "=" * 80
+            ]
+
+            txt_path = os.path.join(out_dir, "00_封面提示词与设计文案.txt")
+            with open(txt_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(txt_lines))
+            exported_files.append("00_封面提示词与设计文案.txt")
+
+            # 2. 导出 01_原片海报.jpg
+            p01 = os.path.join(out_dir, "01_原片海报.jpg")
+            if orig_cover_path and os.path.exists(orig_cover_path):
+                try:
+                    shutil.copy2(orig_cover_path, p01)
+                    exported_files.append("01_原片海报.jpg")
+                except Exception:
+                    pass
+            elif char_img is not None and not cls.is_cutout_transparent(char_img):
+                try:
+                    cls.save_thumbnail_image(char_img, p01)
+                    exported_files.append("01_原片海报.jpg")
+                except Exception:
+                    pass
+
+            # 3. 导出 02_人物透明立绘.png
+            if char_img is not None:
+                p02 = os.path.join(out_dir, "02_人物透明立绘.png")
+                try:
+                    char_rgba = char_img.convert("RGBA")
+                    char_rgba.save(p02, "PNG")
+                    exported_files.append("02_人物透明立绘.png")
+                except Exception:
+                    pass
+
+            # 4. 导出 03_场景背景大图.png
+            p03 = os.path.join(out_dir, "03_场景背景大图.png")
+            try:
+                if custom_bg is not None:
+                    bg_to_save = custom_bg.convert("RGBA")
+                    if bg_to_save.size != (cls.WIDTH, cls.HEIGHT):
+                        bg_to_save = bg_to_save.resize((cls.WIDTH, cls.HEIGHT), Image.Resampling.LANCZOS)
+                else:
+                    bg_to_save = cls.create_background(style=bg_style, character_img=None, custom_bg=None)
+                bg_to_save.save(p03, "PNG")
+                exported_files.append("03_场景背景大图.png")
+            except Exception:
+                pass
+
+            # 5. 导出 04_爆款封面合成图.jpg & .png
+            thumb_to_save = final_thumbnail
+            if thumb_to_save is None:
+                thumb_to_save = cls.create_complete_thumbnail(
+                    character_image=char_img,
+                    badge_text=badge_show,
+                    main_title=main_t_show,
+                    sub_title=sub_t_show,
+                    style=bg_style,
+                    custom_bg=custom_bg,
+                    show_4k=show_4k
+                )
+
+            p04_jpg = os.path.join(out_dir, "04_爆款封面合成图.jpg")
+            p04_png = os.path.join(out_dir, "04_爆款封面合成图.png")
+            cls.save_thumbnail_image(thumb_to_save, p04_jpg)
+            cls.save_thumbnail_image(thumb_to_save, p04_png)
+            exported_files.append("04_爆款封面合成图.jpg")
+            exported_files.append("04_爆款封面合成图.png")
+
+            return True, f"成功导出 {len(exported_files)} 个素材与文案文件至:\n{out_dir}", exported_files
+        except Exception as e:
+            return False, f"导出材料包失败: {e}", []

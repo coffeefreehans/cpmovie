@@ -125,6 +125,45 @@ class AIService:
             return False, f"❌ 网络连接超时或无法连接接口: {str(e)[:150]}"
 
     @classmethod
+    def build_full_prompt(
+        cls,
+        drama_title: str = "",
+        style_genre: str = "修仙玄幻",
+        custom_prompt: str = ""
+    ) -> Tuple[str, str]:
+        """
+        生成标准高定 AI 场景生图英文提示词 (正向 Prompt + 负向 Prompt)
+        专为 16:9 出海爆款短剧封面场景打造，支持直接粘贴至 Midjourney / SD / Flux / DALL-E
+        """
+        base_prompt = GENRE_PROMPTS.get(style_genre, GENRE_PROMPTS.get("修仙玄幻", ""))
+        if custom_prompt and custom_prompt.strip():
+            pos_prompt = f"{custom_prompt.strip()}, {base_prompt}"
+        else:
+            pos_prompt = base_prompt
+
+        # 补全出海爆款关键画质与构图标签
+        tags = [
+            "16:9 widescreen composition",
+            "8k resolution",
+            "cinematic volumetric lighting",
+            "photorealistic masterpiece",
+            "hyper-detailed background",
+            "no text",
+            "no watermark",
+            "no characters"
+        ]
+        for t in tags:
+            if t.lower() not in pos_prompt.lower():
+                pos_prompt += f", {t}"
+
+        neg_prompt = (
+            "text, watermark, typography, logo, signature, low quality, worst quality, "
+            "distorted, bad anatomy, extra limbs, blurry, out of frame, human, person, "
+            "character, face, cartoon, drawing, illustration"
+        )
+        return pos_prompt, neg_prompt
+
+    @classmethod
     def generate_16_9_background(
         cls,
         drama_title: str = "",
@@ -143,11 +182,7 @@ class AIService:
             return False, "未配置 AI API Key，请在【引擎与设置】中配置！", None
 
         # 构建高定 16:9 提示词
-        base_prompt = GENRE_PROMPTS.get(style_genre, GENRE_PROMPTS["修仙玄幻"])
-        if custom_prompt and custom_prompt.strip():
-            full_prompt = f"{custom_prompt.strip()}, 8k resolution, cinematic lighting, 16:9 widescreen, masterpiece, photorealistic, no text, no characters"
-        else:
-            full_prompt = base_prompt
+        full_prompt, _ = cls.build_full_prompt(drama_title, style_genre, custom_prompt)
 
         headers = {
             "Authorization": f"Bearer {api_key}",
