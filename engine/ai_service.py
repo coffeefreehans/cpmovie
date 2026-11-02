@@ -17,19 +17,17 @@ SETTINGS_FILE = os.path.join(get_base_dir(), "cache", "ai_settings.json")
 AI_CACHE_DIR = os.path.join(get_base_dir(), "cache", "ai_backgrounds")
 
 DEFAULT_PROVIDERS = {
-    "siliconflow": {
-        "name": "SiliconFlow (硅基流动 · 推荐，国内极速直连，支持 FLUX.1 / SDXL，画质最高成本极低)",
-        "base_url": "https://api.siliconflow.cn/v1",
-        "default_model": "black-forest-labs/FLUX.1-schnell",
+    "custom": {
+        "name": "自定义 / OpenAI 兼容接口 (通用标准接口，支持任意中转与自定义端点)",
+        "base_url": "https://api.openai.com/v1",
+        "default_model": "dall-e-3",
         "models": [
-            "black-forest-labs/FLUX.1-schnell",
-            "black-forest-labs/FLUX.1-dev",
-            "stabilityai/stable-diffusion-3-medium",
-            "stabilityai/stable-diffusion-xl-base-1.0"
+            "dall-e-3",
+            "dall-e-2"
         ]
     },
     "openai": {
-        "name": "OpenAI (官方 DALL-E 3 / GPT-4o · 国际顶级画质)",
+        "name": "OpenAI 官方 (DALL-E 3)",
         "base_url": "https://api.openai.com/v1",
         "default_model": "dall-e-3",
         "models": [
@@ -37,7 +35,7 @@ DEFAULT_PROVIDERS = {
         ]
     },
     "zhipu": {
-        "name": "智谱 AI (CogView-3 Plus · 智谱大模型国内直连)",
+        "name": "智谱 AI (CogView-3)",
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
         "default_model": "cogview-3-plus",
         "models": [
@@ -46,22 +44,20 @@ DEFAULT_PROVIDERS = {
         ]
     },
     "dashscope": {
-        "name": "阿里通义万相 (DashScope Wanx · 阿里官方生图兼容接口)",
+        "name": "阿里通义万相 (DashScope)",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "default_model": "wanx-v1",
         "models": [
             "wanx-v1"
         ]
     },
-    "custom": {
-        "name": "自定义 OpenAI 兼容接口 (OneAPI / NewAPI / 自建代理 / ComfyUI)",
-        "base_url": "https://api.openai.com/v1",
+    "siliconflow": {
+        "name": "SiliconFlow (FLUX.1 / SDXL)",
+        "base_url": "https://api.siliconflow.cn/v1",
         "default_model": "black-forest-labs/FLUX.1-schnell",
         "models": [
             "black-forest-labs/FLUX.1-schnell",
-            "dall-e-3",
-            "flux",
-            "sdxl"
+            "black-forest-labs/FLUX.1-dev"
         ]
     }
 }
@@ -81,10 +77,10 @@ class AIService:
         """加载 AI 引擎配置"""
         default_cfg = {
             "enabled": False,
-            "provider": "siliconflow",
+            "provider": "custom",
             "api_key": "",
-            "base_url": "https://api.siliconflow.cn/v1",
-            "model": "black-forest-labs/FLUX.1-schnell",
+            "base_url": "https://api.openai.com/v1",
+            "model": "dall-e-3",
             "prompt_style": "修仙玄幻"
         }
         if os.path.exists(SETTINGS_FILE):
@@ -172,7 +168,7 @@ class AIService:
         cfg = cls.load_settings()
         api_key = cfg.get("api_key", "").strip()
         base_url = cfg.get("base_url", "").strip().rstrip("/")
-        model = cfg.get("model", "").strip() or "black-forest-labs/FLUX.1-schnell"
+        model = cfg.get("model", "").strip() or "dall-e-3"
 
         if not api_key:
             return False, "未配置 AI API Key，请在【引擎与设置】中配置！", None

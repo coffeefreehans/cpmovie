@@ -4996,8 +4996,8 @@ class CPMovieApp(ctk.CTk):
         r_p.pack(fill="x", padx=16, pady=(12, 6))
         ctk.CTkLabel(r_p, text="AI 生图服务商:", width=130, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         provider_names = [v["name"] for v in DEFAULT_PROVIDERS.values()]
-        cur_p_key = self.ai_cfg.get("provider", "siliconflow")
-        cur_p_name = DEFAULT_PROVIDERS.get(cur_p_key, DEFAULT_PROVIDERS["siliconflow"])["name"]
+        cur_p_key = self.ai_cfg.get("provider", "custom")
+        cur_p_name = DEFAULT_PROVIDERS.get(cur_p_key, DEFAULT_PROVIDERS["custom"])["name"]
         self.combo_ai_provider = ctk.CTkOptionMenu(
             r_p, values=provider_names, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             command=self._on_change_ai_provider
@@ -5181,7 +5181,7 @@ class CPMovieApp(ctk.CTk):
 
     def _on_save_ai_settings(self):
         p_name = self.combo_ai_provider.get()
-        p_key = "siliconflow"
+        p_key = "custom"
         for k, v in DEFAULT_PROVIDERS.items():
             if v["name"] == p_name:
                 p_key = k
