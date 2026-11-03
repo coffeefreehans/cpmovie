@@ -954,13 +954,9 @@ class ThumbnailGenerator:
         show_4k: bool = True
     ) -> Tuple[bool, str, List[str]]:
         """
-        一键导出全套封面设计材料包与提示词文案：
+        一键导出封面设计材料包与提示词文案：
         1. 00_封面提示词与设计文案.txt (包含正向提示词、负向提示词、推荐生图参数、YouTube 爆款标题推荐)
-        2. 01_原片海报.jpg (原始宣发封面海报)
-        3. 02_人物透明立绘.png (AI 智能抠图纯净透明角色立绘 RGBA)
-        4. 03_场景背景大图.png (16:9 场景背景大图 1280x720)
-        5. 04_爆款封面合成图.jpg (YouTube 标准 1280x720 最终合成爆款封面)
-        6. 04_爆款封面合成图.png (爆款封面无损高保真版 1280x720)
+        2. 01_原片海报.jpg (官方原版宣发封面海报)
         """
         try:
             from engine.ai_service import AIService
@@ -1029,14 +1025,10 @@ class ThumbnailGenerator:
                 f"4. {'[' + sub_t_show + '] ' if sub_t_show else ''}《{drama_title}》全集完整版，4小时无广告连播！",
                 "",
                 "-" * 80,
-                "六、全套材料包文件说明 (Material Files Checklist)",
+                "六、材料包文件说明 (Material Files Checklist)",
                 "-" * 80,
-                "00_封面提示词与设计文案.txt   -> 完整的生图提示词、负向提示词与爆款标题文案",
-                "01_原片海报.jpg             -> 剧集原始宣发海报/封面大图",
-                "02_人物透明立绘.png          -> 经 AI 智能抠图分离的纯净角色透明免抠图 (带 Alpha 通道)",
-                "03_场景背景大图.png          -> 16:9 超清电影级场景背景底图 (1280x720)",
-                "04_爆款封面合成图.jpg        -> 工业级出海短剧合成标准爆款封面图 (1280x720)",
-                "04_爆款封面合成图.png        -> 爆款封面无损高保真版 (1280x720)",
+                "00_封面提示词与设计文案.txt   -> 完整的生图正反向提示词、出海标题推荐与排版设计方案",
+                "01_原片海报.jpg             -> 剧集官方原生宣发封面海报大图",
                 "=" * 80
             ]
 
@@ -1080,59 +1072,6 @@ class ThumbnailGenerator:
                                 break
                             except Exception:
                                 pass
-
-            # 3. 仅在显式开启独立立绘时导出 02_人物透明立绘.png (一体化大片模式自动略过)
-            if show_character and char_img is not None:
-                p02 = os.path.join(out_dir, "02_人物透明立绘.png")
-                try:
-                    char_rgba = char_img.convert("RGBA")
-                    char_rgba.save(p02, "PNG")
-                    exported_files.append("02_人物透明立绘.png")
-                except Exception:
-                    pass
-
-            # 4. 导出 03_场景背景大图.png
-            p03 = os.path.join(out_dir, "03_场景背景大图.png")
-            try:
-                if custom_bg is not None:
-                    bg_to_save = custom_bg.convert("RGBA")
-                    if bg_to_save.size != (cls.WIDTH, cls.HEIGHT):
-                        bg_to_save = bg_to_save.resize((cls.WIDTH, cls.HEIGHT), Image.Resampling.LANCZOS)
-                else:
-                    bg_to_save = cls.create_background(style=bg_style, character_img=None, custom_bg=None)
-                bg_to_save.save(p03, "PNG")
-                exported_files.append("03_场景背景大图.png")
-            except Exception:
-                pass
-
-            # 5. 导出 04_爆款封面合成图.jpg & .png
-            thumb_to_save = final_thumbnail
-            if thumb_to_save is None:
-                thumb_to_save = cls.create_complete_thumbnail(
-                    character_image=char_img if show_character else None,
-                    show_character=show_character,
-                    show_main_title=show_main_title,
-                    main_title=main_t_show,
-                    show_sub_title=show_sub_title,
-                    sub_title=sub_t_show,
-                    sub_title_pos=sub_title_pos,
-                    show_badge=show_badge,
-                    badge_text=badge_show,
-                    badge_pos=badge_pos,
-                    show_watermark=show_watermark,
-                    watermark_text=watermark_text,
-                    watermark_pos=watermark_pos,
-                    style=bg_style,
-                    custom_bg=custom_bg,
-                    show_4k=show_4k
-                )
-
-            p04_jpg = os.path.join(out_dir, "04_爆款封面合成图.jpg")
-            p04_png = os.path.join(out_dir, "04_爆款封面合成图.png")
-            cls.save_thumbnail_image(thumb_to_save, p04_jpg)
-            cls.save_thumbnail_image(thumb_to_save, p04_png)
-            exported_files.append("04_爆款封面合成图.jpg")
-            exported_files.append("04_爆款封面合成图.png")
 
             return True, f"成功导出 {len(exported_files)} 个素材与文案文件至:\n{out_dir}", exported_files
         except Exception as e:

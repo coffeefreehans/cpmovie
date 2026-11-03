@@ -3553,7 +3553,7 @@ class CPMovieApp(ctk.CTk):
 
         # 一键导出材料包大按钮
         ctk.CTkButton(
-            card_exp, text="📦 一键导出提示词与全套图片材料包",
+            card_exp, text="📦 一键导出提示词与海报材料包",
             height=42, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             fg_color="#10b981", hover_color="#059669",
             command=self._on_export_thumbnail_materials
@@ -3579,11 +3579,8 @@ class CPMovieApp(ctk.CTk):
 
         pkg_tips = (
             "💡 导出材料包自动包含:\n"
-            "  • 00_封面提示词与设计文案.txt (含自定义标题/水印/提示词)\n"
-            "  • 01_原片海报.jpg\n"
-            "  • 02_人物透明立绘.png (AI智能抠图纯净版)\n"
-            "  • 03_场景背景大图.png (16:9 场景图)\n"
-            "  • 04_爆款封面合成图.jpg / .png (最终合成封面)"
+            "  • 00_封面提示词与设计文案.txt (包含生图正反向提示词与出海标题推荐)\n"
+            "  • 01_原片海报.jpg (官方原版宣发高清海报)"
         )
         ctk.CTkLabel(
             card_exp, text=pkg_tips, justify="left", anchor="w",
@@ -4074,7 +4071,7 @@ class CPMovieApp(ctk.CTk):
             ctk.CTkButton(r_t, text="复制", width=55, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=10), fg_color="#27272a", hover_color="#3f3f46", command=_make_copy()).pack(side="right", padx=10)
 
     def _on_export_thumbnail_materials(self):
-        """一键导出封面全套材料包 (原片海报、透明抠图立绘、16:9背景图、合成封面、提示词与文案清单)"""
+        """一键导出封面提示词与海报材料包 (00_封面提示词与设计文案.txt、01_原片海报.jpg)"""
         try:
             # 1. 解析当前短剧剧名与集数，若未明确选定则自动回退并选定默认短剧
             drama_title = self.current_drama_title
@@ -4182,10 +4179,10 @@ class CPMovieApp(ctk.CTk):
                     os.startfile(pkg_dir)
                 except Exception:
                     pass
-                self.show_toast(f"✅ 《{drama_title}》全套封面材料包导出成功！")
+                self.show_toast(f"✅ 《{drama_title}》封面材料包导出成功！")
                 messagebox.showinfo(
-                    "全套材料包导出成功",
-                    f"🎉 《{drama_title}》封面全套材料包与提示词文案已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
+                    "材料包导出成功",
+                    f"🎉 《{drama_title}》封面提示词与原片海报材料包已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
                     parent=self
                 )
             else:
