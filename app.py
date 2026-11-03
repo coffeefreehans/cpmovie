@@ -503,7 +503,18 @@ class CPMovieApp(ctk.CTk):
             "download_dir": os.path.join(current_dir, "downloads"),
             "output_dir": os.path.join(current_dir, "output"),
             "materials_dir": os.path.join(current_dir, "output", "materials"),
-            "max_concurrency": 3
+            "max_concurrency": 3,
+            "thumb_show_main_title": True,
+            "thumb_show_sub_title": True,
+            "thumb_sub_title_text": "",
+            "thumb_sub_title_pos": "标题下方 (看点副标)",
+            "thumb_show_badge": True,
+            "thumb_badge_text": "持续更新中......",
+            "thumb_badge_pos": "左上角 (持续更新)",
+            "thumb_show_watermark": True,
+            "thumb_watermark_text": "关注 星月漫剧场",
+            "thumb_watermark_pos": "右下角 (带关注徽章)",
+            "thumb_show_4k": True
         }
         cfg = load_json_config("app_settings.json", default_settings)
         if cfg.get("download_dir"):
@@ -518,6 +529,21 @@ class CPMovieApp(ctk.CTk):
                 self.download_mgr.set_max_concurrency(c)
             except Exception:
                 pass
+        
+        self.thumb_prefs = {
+            "show_main_title": cfg.get("thumb_show_main_title", True),
+            "show_sub_title": cfg.get("thumb_show_sub_title", True),
+            "sub_title_text": cfg.get("thumb_sub_title_text", ""),
+            "sub_title_pos": cfg.get("thumb_sub_title_pos", "标题下方 (看点副标)"),
+            "show_badge": cfg.get("thumb_show_badge", True),
+            "badge_text": cfg.get("thumb_badge_text", "持续更新中......"),
+            "badge_pos": cfg.get("thumb_badge_pos", "左上角 (持续更新)"),
+            "show_watermark": cfg.get("thumb_show_watermark", True),
+            "watermark_text": cfg.get("thumb_watermark_text", "关注 星月漫剧场"),
+            "watermark_pos": cfg.get("thumb_watermark_pos", "右下角 (带关注徽章)"),
+            "show_4k": cfg.get("thumb_show_4k", True)
+        }
+
         try:
             os.makedirs(self.default_download_dir, exist_ok=True)
             os.makedirs(self.default_output_dir, exist_ok=True)
@@ -527,12 +553,30 @@ class CPMovieApp(ctk.CTk):
 
     def _save_app_settings(self):
         """双重保险持久化保存常规全局配置（写入操作系统用户级持久化目录与本地 cache）"""
-        cfg = {
+        cfg = load_json_config("app_settings.json", {})
+        cfg.update({
             "download_dir": getattr(self, "default_download_dir", os.path.join(current_dir, "downloads")),
             "output_dir": getattr(self, "default_output_dir", os.path.join(current_dir, "output")),
-            "materials_dir": getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials")),
+            "materials_dir": getattr(self, "default_materials_dir", os.path.join(getattr(self, "default_output_dir", current_dir), "materials")),
             "max_concurrency": getattr(self.download_mgr, "max_concurrency", 3) if hasattr(self, "download_mgr") else 3
-        }
+        })
+        if hasattr(self, "chk_show_main_title"):
+            try:
+                cfg.update({
+                    "thumb_show_main_title": bool(self.chk_show_main_title.get()),
+                    "thumb_show_sub_title": bool(self.chk_show_sub_title.get()),
+                    "thumb_sub_title_text": self.entry_thumb_sub_title.get().strip() if hasattr(self, "entry_thumb_sub_title") else "",
+                    "thumb_sub_title_pos": self.combo_thumb_sub_pos.get() if hasattr(self, "combo_thumb_sub_pos") else "标题下方 (看点副标)",
+                    "thumb_show_badge": bool(self.chk_show_badge.get()),
+                    "thumb_badge_text": self.entry_thumb_badge_text.get().strip() if hasattr(self, "entry_thumb_badge_text") else "持续更新中......",
+                    "thumb_badge_pos": self.combo_thumb_badge_pos.get() if hasattr(self, "combo_thumb_badge_pos") else "左上角 (持续更新)",
+                    "thumb_show_watermark": bool(self.chk_show_watermark.get()),
+                    "thumb_watermark_text": self.entry_thumb_watermark_text.get().strip() if hasattr(self, "entry_thumb_watermark_text") else "关注 星月漫剧场",
+                    "thumb_watermark_pos": self.combo_thumb_watermark_pos.get() if hasattr(self, "combo_thumb_watermark_pos") else "右下角 (带关注徽章)",
+                    "thumb_show_4k": bool(self.chk_show_4k.get())
+                })
+            except Exception:
+                pass
         save_json_config("app_settings.json", cfg)
 
     def _init_favorites(self):
@@ -781,6 +825,9 @@ class CPMovieApp(ctk.CTk):
             return
 
         self.thumb_drama_lbl.configure(text=f"📺 《{self.current_drama_title}》")
+        if hasattr(self, "entry_thumb_main_title"):
+            self.entry_thumb_main_title.delete(0, "end")
+            self.entry_thumb_main_title.insert(0, self.current_drama_title)
 
         t = self.current_drama_title or ""
         rec_genre = "都市豪门"
@@ -3208,18 +3255,17 @@ class CPMovieApp(ctk.CTk):
         box.pack(fill="both", expand=True)
 
         # ---------------------------------------------------------------------
-        # 左侧控制面板 (极简专注：仅保留 AI生成封面 与 导出提示词+图片)
+        # 左侧控制面板 (采用可滚动区域，适配多分辨率，全方位自定义)
         # ---------------------------------------------------------------------
-        ctrl_frame = ctk.CTkFrame(
-            box, width=380, fg_color=COLOR_CARD, corner_radius=12,
+        ctrl_frame = ctk.CTkScrollableFrame(
+            box, width=430, fg_color=COLOR_CARD, corner_radius=12,
             border_width=1, border_color=COLOR_BORDER
         )
         ctrl_frame.pack(side="left", fill="y", padx=(0, 12))
-        ctrl_frame.pack_propagate(False)
 
         # 头部：当前选定短剧与原图
         top_bar = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#312e81")
-        top_bar.pack(fill="x", padx=14, pady=(14, 8))
+        top_bar.pack(fill="x", padx=10, pady=(10, 6))
 
         hb_top = ctk.CTkFrame(top_bar, fg_color="transparent")
         hb_top.pack(fill="x", padx=12, pady=(10, 4))
@@ -3249,6 +3295,13 @@ class CPMovieApp(ctk.CTk):
             command=self._on_load_char_img
         ).pack(side="left")
 
+        ctk.CTkButton(
+            hb_bot, text="🤖 一键AI抠图", height=28, width=95,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#312e81", hover_color="#4338ca",
+            command=self._on_rembg_char
+        ).pack(side="left", padx=(6, 0))
+
         self.lbl_char_status = ctk.CTkLabel(
             hb_bot, text="已载入原片海报", font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             text_color=COLOR_TEXT_SUB, anchor="w"
@@ -3256,13 +3309,13 @@ class CPMovieApp(ctk.CTk):
         self.lbl_char_status.pack(side="left", padx=(10, 0), fill="x", expand=True)
 
         # ---------------------------------------------------------------------
-        # 核心功能 1: 🤖 AI 智能生成封面
+        # 核心功能 1: 🤖 AI 智能生成 16:9 场景背景
         # ---------------------------------------------------------------------
         card_ai = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=10, border_width=1, border_color="#3730a3")
-        card_ai.pack(fill="x", padx=14, pady=8)
+        card_ai.pack(fill="x", padx=10, pady=6)
 
         ctk.CTkLabel(
-            card_ai, text="🤖 AI 智能生成封面",
+            card_ai, text="🤖 AI 智能生成 16:9 场景背景",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color="#c7d2fe"
         ).pack(anchor="w", padx=14, pady=(12, 6))
@@ -3281,7 +3334,7 @@ class CPMovieApp(ctk.CTk):
         self.combo_thumb_genre.pack(side="right")
 
         # 提示词
-        ctk.CTkLabel(card_ai, text="场景生图提示词 (Prompt):", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED).pack(anchor="w", padx=14, pady=(6, 2))
+        ctk.CTkLabel(card_ai, text="场景微调提示词 (Prompt):", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED).pack(anchor="w", padx=14, pady=(6, 2))
         self.entry_thumb_prompt = ctk.CTkEntry(
             card_ai, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             placeholder_text="场景关键词或描述 (留空则使用题材标准提示词)..."
@@ -3307,10 +3360,10 @@ class CPMovieApp(ctk.CTk):
             command=self._on_view_full_prompt_dialog
         ).pack(side="left")
 
-        # 一键 AI 生成封面大按钮 (主要操作)
+        # 一键 AI 生成封面大按钮
         self.btn_gen_ai_bg = ctk.CTkButton(
-            card_ai, text="✨ AI 一键生成 16:9 封面",
-            height=40, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            card_ai, text="✨ AI 一键生成 16:9 场景背景",
+            height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             fg_color="#6366f1", hover_color="#4f46e5",
             command=self._on_generate_ai_bg
         )
@@ -3325,10 +3378,168 @@ class CPMovieApp(ctk.CTk):
         self._update_thumb_ai_status_label()
 
         # ---------------------------------------------------------------------
-        # 核心功能 2: 📦 导出提示词与图片材料包
+        # 核心功能 2: 🎨 封面图层与水印自定义 (对标 YouTube 头部爆款)
+        # ---------------------------------------------------------------------
+        prefs = getattr(self, "thumb_prefs", {})
+        card_custom = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=10, border_width=1, border_color="#3b82f6")
+        card_custom.pack(fill="x", padx=10, pady=6)
+
+        ctk.CTkLabel(
+            card_custom, text="🎨 封面图层与水印自定义",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            text_color="#93c5fd"
+        ).pack(anchor="w", padx=14, pady=(12, 2))
+
+        ctk.CTkLabel(
+            card_custom, text="自由开启/关闭主标、副标、角标与防盗水印，内容随心自定",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(anchor="w", padx=14, pady=(0, 8))
+
+        # (1) 主标题图层
+        r_m_hdr = ctk.CTkFrame(card_custom, fg_color="transparent")
+        r_m_hdr.pack(fill="x", padx=14, pady=(4, 2))
+        self.chk_show_main_title = ctk.CTkCheckBox(
+            r_m_hdr, text="启用主标题 (3D立体大字)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#f8fafc",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_main_title", True):
+            self.chk_show_main_title.select()
+        else:
+            self.chk_show_main_title.deselect()
+        self.chk_show_main_title.pack(side="left")
+
+        self.entry_thumb_main_title = ctk.CTkEntry(
+            card_custom, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="主标题内容 (如：燃烧的世界 / 爷爷刀快，大孙站远点)"
+        )
+        cur_d_title = self.current_drama_title or "首辅娇娘"
+        self.entry_thumb_main_title.insert(0, cur_d_title)
+        self.entry_thumb_main_title.pack(fill="x", padx=14, pady=(2, 8))
+        self.entry_thumb_main_title.bind("<KeyRelease>", self._on_thumb_param_changed)
+        self.entry_thumb_main_title.bind("<FocusOut>", self._on_thumb_param_changed)
+
+        # (2) 副标题图层
+        r_s_hdr = ctk.CTkFrame(card_custom, fg_color="transparent")
+        r_s_hdr.pack(fill="x", padx=14, pady=(4, 2))
+        self.chk_show_sub_title = ctk.CTkCheckBox(
+            r_s_hdr, text="启用副标题",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#f8fafc",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_sub_title", True):
+            self.chk_show_sub_title.select()
+        else:
+            self.chk_show_sub_title.deselect()
+        self.chk_show_sub_title.pack(side="left")
+
+        self.combo_thumb_sub_pos = ctk.CTkOptionMenu(
+            r_s_hdr, values=["标题下方 (看点副标)", "标题上方 (前缀标)"], width=135, height=24,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_thumb_param_changed
+        )
+        self.combo_thumb_sub_pos.set(prefs.get("sub_title_pos", "标题下方 (看点副标)"))
+        self.combo_thumb_sub_pos.pack(side="right")
+
+        self.entry_thumb_sub_title = ctk.CTkEntry(
+            card_custom, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="副标题内容 (如：穿越大明之 / 山河为证 · 重塑大明)"
+        )
+        if prefs.get("sub_title_text"):
+            self.entry_thumb_sub_title.insert(0, prefs.get("sub_title_text"))
+        self.entry_thumb_sub_title.pack(fill="x", padx=14, pady=(2, 8))
+        self.entry_thumb_sub_title.bind("<KeyRelease>", self._on_thumb_param_changed)
+        self.entry_thumb_sub_title.bind("<FocusOut>", self._on_thumb_param_changed)
+
+        # (3) 状态角标水印 (如 持续更新中......)
+        r_b_hdr = ctk.CTkFrame(card_custom, fg_color="transparent")
+        r_b_hdr.pack(fill="x", padx=14, pady=(4, 2))
+        self.chk_show_badge = ctk.CTkCheckBox(
+            r_b_hdr, text="启用状态角标",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#f8fafc",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_badge", True):
+            self.chk_show_badge.select()
+        else:
+            self.chk_show_badge.deselect()
+        self.chk_show_badge.pack(side="left")
+
+        self.combo_thumb_badge_pos = ctk.CTkOptionMenu(
+            r_b_hdr, values=["左上角 (持续更新)", "右上角 (持续更新)", "腰带红标 (合集)"], width=135, height=24,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_thumb_param_changed
+        )
+        self.combo_thumb_badge_pos.set(prefs.get("badge_pos", "左上角 (持续更新)"))
+        self.combo_thumb_badge_pos.pack(side="right")
+
+        self.entry_thumb_badge_text = ctk.CTkEntry(
+            card_custom, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="角标内容 (如：持续更新中...... / 1-80集纯享合集)"
+        )
+        default_b_txt = prefs.get("badge_text", "持续更新中......")
+        self.entry_thumb_badge_text.insert(0, default_b_txt)
+        self.entry_thumb_badge_text.pack(fill="x", padx=14, pady=(2, 8))
+        self.entry_thumb_badge_text.bind("<KeyRelease>", self._on_thumb_param_changed)
+        self.entry_thumb_badge_text.bind("<FocusOut>", self._on_thumb_param_changed)
+
+        # (4) 专属频道 / 防盗水印 (如 关注 星月漫剧场)
+        r_w_hdr = ctk.CTkFrame(card_custom, fg_color="transparent")
+        r_w_hdr.pack(fill="x", padx=14, pady=(4, 2))
+        self.chk_show_watermark = ctk.CTkCheckBox(
+            r_w_hdr, text="启用频道水印",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#f8fafc",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_watermark", True):
+            self.chk_show_watermark.select()
+        else:
+            self.chk_show_watermark.deselect()
+        self.chk_show_watermark.pack(side="left")
+
+        self.combo_thumb_watermark_pos = ctk.CTkOptionMenu(
+            r_w_hdr, values=["右下角 (带关注徽章)", "左下角 (极简标)"], width=135, height=24,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            command=self._on_thumb_param_changed
+        )
+        self.combo_thumb_watermark_pos.set(prefs.get("watermark_pos", "右下角 (带关注徽章)"))
+        self.combo_thumb_watermark_pos.pack(side="right")
+
+        self.entry_thumb_watermark_text = ctk.CTkEntry(
+            card_custom, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="水印文本 (如：关注 星月漫剧场 / 漫剧精选 / 官方频道)"
+        )
+        default_w_txt = prefs.get("watermark_text", "关注 星月漫剧场")
+        self.entry_thumb_watermark_text.insert(0, default_w_txt)
+        self.entry_thumb_watermark_text.pack(fill="x", padx=14, pady=(2, 8))
+        self.entry_thumb_watermark_text.bind("<KeyRelease>", self._on_thumb_param_changed)
+        self.entry_thumb_watermark_text.bind("<FocusOut>", self._on_thumb_param_changed)
+
+        # (5) 4K 金属金标
+        r_4k = ctk.CTkFrame(card_custom, fg_color="transparent")
+        r_4k.pack(fill="x", padx=14, pady=(4, 12))
+        self.chk_show_4k = ctk.CTkCheckBox(
+            r_4k, text="启用右上角 4K ULTRA HD 金属立体金标",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color="#cbd5e1",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_4k", True):
+            self.chk_show_4k.select()
+        else:
+            self.chk_show_4k.deselect()
+        self.chk_show_4k.pack(side="left")
+
+        # ---------------------------------------------------------------------
+        # 核心功能 3: 📦 导出提示词与图片材料包
         # ---------------------------------------------------------------------
         card_exp = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        card_exp.pack(fill="x", padx=14, pady=8)
+        card_exp.pack(fill="x", padx=10, pady=6)
 
         ctk.CTkLabel(
             card_exp, text="📦 导出提示词与图片",
@@ -3364,11 +3575,11 @@ class CPMovieApp(ctk.CTk):
 
         pkg_tips = (
             "💡 导出材料包自动包含:\n"
-            "  • 00_封面提示词与设计文案.txt\n"
+            "  • 00_封面提示词与设计文案.txt (含自定义标题/水印/提示词)\n"
             "  • 01_原片海报.jpg\n"
-            "  • 02_人物透明立绘.png\n"
-            "  • 03_场景背景大图.png\n"
-            "  • 04_最终爆款封面.jpg (1280x720)"
+            "  • 02_人物透明立绘.png (AI智能抠图纯净版)\n"
+            "  • 03_场景背景大图.png (16:9 场景图)\n"
+            "  • 04_爆款封面合成图.jpg / .png (最终合成封面)"
         )
         ctk.CTkLabel(
             card_exp, text=pkg_tips, justify="left", anchor="w",
@@ -3404,11 +3615,20 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(
             info_bar,
-            text="✨ YouTube 头部播放量大号标准排版 · 自动合成艺术立体大字与合集腰带",
+            text="✨ 工业级短剧爆款排版 · 支持标题、副标、状态角标与频道水印自由定制与实时预览",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color="#94a3b8"
         ).pack(side="left", padx=12, pady=6)
 
         self.after(600, self._render_default_thumbnail_preview)
+
+    def _on_thumb_param_changed(self, *args):
+        if hasattr(self, "_thumb_debounce_timer") and self._thumb_debounce_timer:
+            self.after_cancel(self._thumb_debounce_timer)
+        self._thumb_debounce_timer = self.after(150, self._apply_thumb_param_update)
+
+    def _apply_thumb_param_update(self):
+        self._on_generate_thumbnail()
+        self._save_app_settings()
 
     def _on_thumb_canvas_resize(self, event):
         if hasattr(self, "_canvas_resize_timer") and self._canvas_resize_timer:
@@ -3434,7 +3654,36 @@ class CPMovieApp(ctk.CTk):
     def _get_active_thumb_params(self):
         drama = self.current_drama_title or "首辅娇娘"
         ep_c = self.current_drama_ep_count
-        badge = f"1-{ep_c} 纯享合集" if ep_c > 0 else "全集完整版"
+        default_badge = "持续更新中......" if ep_c == 0 else f"1-{ep_c} 纯享合集"
+
+        show_main_t = bool(self.chk_show_main_title.get()) if hasattr(self, "chk_show_main_title") else True
+        main_t = self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else drama
+        if not main_t and show_main_t:
+            main_t = drama
+
+        show_sub_t = bool(self.chk_show_sub_title.get()) if hasattr(self, "chk_show_sub_title") else False
+        sub_t = self.entry_thumb_sub_title.get().strip() if hasattr(self, "entry_thumb_sub_title") else ""
+        sub_pos_val = self.combo_thumb_sub_pos.get() if hasattr(self, "combo_thumb_sub_pos") else "标题下方 (看点副标)"
+        sub_pos = "above" if "上方" in sub_pos_val else "below"
+
+        show_b = bool(self.chk_show_badge.get()) if hasattr(self, "chk_show_badge") else True
+        b_text = self.entry_thumb_badge_text.get().strip() if hasattr(self, "entry_thumb_badge_text") else default_badge
+        if not b_text:
+            b_text = default_badge
+        b_pos_val = self.combo_thumb_badge_pos.get() if hasattr(self, "combo_thumb_badge_pos") else "左上角 (持续更新)"
+        if "腰带" in b_pos_val:
+            b_pos = "belt"
+        elif "右上角" in b_pos_val:
+            b_pos = "top_right"
+        else:
+            b_pos = "top_left"
+
+        show_wm = bool(self.chk_show_watermark.get()) if hasattr(self, "chk_show_watermark") else True
+        wm_text = self.entry_thumb_watermark_text.get().strip() if hasattr(self, "entry_thumb_watermark_text") else "关注 星月漫剧场"
+        wm_pos_val = self.combo_thumb_watermark_pos.get() if hasattr(self, "combo_thumb_watermark_pos") else "右下角 (带关注徽章)"
+        wm_pos = "bottom_left" if "左下角" in wm_pos_val else "bottom_right"
+
+        show_4k = bool(self.chk_show_4k.get()) if hasattr(self, "chk_show_4k") else True
 
         g = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "古装宫廷"
         if any(k in g for k in ["古装", "古风", "宫廷"]) or any(k in drama for k in ["娇娘", "首辅", "王妃", "医妃", "皇后", "庶女"]):
@@ -3451,14 +3700,22 @@ class CPMovieApp(ctk.CTk):
             badge_style = "youtube_red"
 
         return {
-            "main_title": drama,
-            "sub_title": "",
-            "badge_text": badge,
+            "show_main_title": show_main_t,
+            "main_title": main_t,
+            "show_sub_title": show_sub_t,
+            "sub_title": sub_t,
+            "sub_title_pos": sub_pos,
+            "show_badge": show_b,
+            "badge_text": b_text,
+            "badge_pos": b_pos,
+            "badge_style": badge_style,
+            "show_watermark": show_wm,
+            "watermark_text": wm_text,
+            "watermark_pos": wm_pos,
             "char_side": "right",
             "style": bg_style,
             "title_color_scheme": "gold_white",
-            "badge_style": badge_style,
-            "show_4k": True
+            "show_4k": show_4k
         }
 
     def _render_default_thumbnail_preview(self):
@@ -3482,10 +3739,18 @@ class CPMovieApp(ctk.CTk):
             img = ThumbnailGenerator.generate_viral_thumbnail(
                 character_img=demo_char,
                 style=params["style"],
+                show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
+                show_sub_title=params["show_sub_title"],
                 sub_title=params["sub_title"],
+                sub_title_pos=params["sub_title_pos"],
+                show_badge=params["show_badge"],
                 badge_text=params["badge_text"],
+                badge_pos=params["badge_pos"],
                 badge_style=params["badge_style"],
+                show_watermark=params["show_watermark"],
+                watermark_text=params["watermark_text"],
+                watermark_pos=params["watermark_pos"],
                 title_color_scheme=params["title_color_scheme"],
                 char_side=params["char_side"],
                 custom_bg=self.custom_ai_bg,
@@ -3617,10 +3882,18 @@ class CPMovieApp(ctk.CTk):
             img = ThumbnailGenerator.generate_viral_thumbnail(
                 character_img=self.char_img_obj,
                 style=params["style"],
+                show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
+                show_sub_title=params["show_sub_title"],
                 sub_title=params["sub_title"],
+                sub_title_pos=params["sub_title_pos"],
+                show_badge=params["show_badge"],
                 badge_text=params["badge_text"],
+                badge_pos=params["badge_pos"],
                 badge_style=params["badge_style"],
+                show_watermark=params["show_watermark"],
+                watermark_text=params["watermark_text"],
+                watermark_pos=params["watermark_pos"],
                 title_color_scheme=params["title_color_scheme"],
                 char_side=params["char_side"],
                 custom_bg=self.custom_ai_bg,
@@ -3851,9 +4124,17 @@ class CPMovieApp(ctk.CTk):
                 output_dir=pkg_dir,
                 drama_title=drama_title,
                 ep_count=ep_count,
-                main_title=main_t,
-                sub_title=sub_t,
-                badge_text=badge,
+                show_main_title=params["show_main_title"],
+                main_title=params["main_title"],
+                show_sub_title=params["show_sub_title"],
+                sub_title=params["sub_title"],
+                sub_title_pos=params["sub_title_pos"],
+                show_badge=params["show_badge"],
+                badge_text=params["badge_text"],
+                badge_pos=params["badge_pos"],
+                show_watermark=params["show_watermark"],
+                watermark_text=params["watermark_text"],
+                watermark_pos=params["watermark_pos"],
                 style_genre=genre,
                 bg_style=bg_style,
                 custom_prompt=custom_p,
