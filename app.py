@@ -3288,63 +3288,22 @@ class CPMovieApp(ctk.CTk):
         self.combo_thumb_drama.pack(side="right")
 
         # ---------------------------------------------------------------------
-        # 图层控制: 👤 右侧主角人物立绘 (可一键开启/关闭)
-        # ---------------------------------------------------------------------
-        prefs = getattr(self, "thumb_prefs", {})
-        card_char = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#3b82f6")
-        card_char.pack(fill="x", padx=10, pady=6)
-
-        r_char_hdr = ctk.CTkFrame(card_char, fg_color="transparent")
-        r_char_hdr.pack(fill="x", padx=12, pady=(10, 4))
-
-        self.chk_show_char = ctk.CTkCheckBox(
-            r_char_hdr, text="启用右侧人物立绘 (关闭则为16:9全景大片)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color="#f8fafc",
-            command=self._on_thumb_param_changed
-        )
-        if prefs.get("show_character", True):
-            self.chk_show_char.select()
-        else:
-            self.chk_show_char.deselect()
-        self.chk_show_char.pack(side="left")
-
-        hb_bot = ctk.CTkFrame(card_char, fg_color="transparent")
-        hb_bot.pack(fill="x", padx=12, pady=(4, 10))
-
-        self.btn_load_char = ctk.CTkButton(
-            hb_bot, text="👤 选择人物原图", height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#27272a", hover_color="#3f3f46",
-            command=self._on_load_char_img
-        )
-        self.btn_load_char.pack(side="left")
-
-        self.btn_rembg_char = ctk.CTkButton(
-            hb_bot, text="🤖 一键AI抠图", height=28, width=95,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#312e81", hover_color="#4338ca",
-            command=self._on_rembg_char
-        )
-        self.btn_rembg_char.pack(side="left", padx=(6, 0))
-
-        self.lbl_char_status = ctk.CTkLabel(
-            hb_bot, text="已载入原片海报", font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-            text_color=COLOR_TEXT_SUB, anchor="w"
-        )
-        self.lbl_char_status.pack(side="left", padx=(10, 0), fill="x", expand=True)
-
-        # ---------------------------------------------------------------------
-        # 核心功能 1: 🤖 16:9 场景背景底图 (AI 智能生成 / 本地 16:9 导入)
+        # 核心功能 1: 🤖 AI 爆款封面生成 (人物+场景一体化 16:9)
         # ---------------------------------------------------------------------
         card_ai = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=10, border_width=1, border_color="#3730a3")
         card_ai.pack(fill="x", padx=10, pady=6)
 
         ctk.CTkLabel(
-            card_ai, text="🤖 16:9 电影级场景背景 (底图)",
+            card_ai, text="🤖 AI 爆款封面直出 (人物+场景全画幅 16:9)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color="#c7d2fe"
-        ).pack(anchor="w", padx=14, pady=(12, 6))
+        ).pack(anchor="w", padx=14, pady=(12, 2))
+
+        ctk.CTkLabel(
+            card_ai, text="直接生成包含主角人物与电影场景的完整 16:9 封面，无需分离设置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(anchor="w", padx=14, pady=(0, 6))
 
         # 题材类型
         r_genre = ctk.CTkFrame(card_ai, fg_color="transparent")
@@ -3360,11 +3319,12 @@ class CPMovieApp(ctk.CTk):
         self.combo_thumb_genre.pack(side="right")
 
         # 提示词
-        ctk.CTkLabel(card_ai, text="场景微调提示词 (Prompt):", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED).pack(anchor="w", padx=14, pady=(6, 2))
+        ctk.CTkLabel(card_ai, text="画面人物与场景微调提示词 (Prompt):", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED).pack(anchor="w", padx=14, pady=(6, 2))
         self.entry_thumb_prompt = ctk.CTkEntry(
             card_ai, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            placeholder_text="场景关键词或描述 (留空则使用题材标准提示词)..."
+            placeholder_text="画面描述 (留空则使用包含主角与场景的高清标准提示词)..."
         )
+        self.entry_thumb_prompt.insert(0, "华美宫殿长廊、落日余晖、英武帝王与倾城佳人、金丝软烟罗、古风唯美大片")
         self.entry_thumb_prompt.pack(fill="x", padx=14, pady=(0, 6))
 
         # 快捷提示词操作行
@@ -3372,7 +3332,7 @@ class CPMovieApp(ctk.CTk):
         r_prompt_btns.pack(fill="x", padx=14, pady=2)
 
         self.btn_copy_thumb_prompt = ctk.CTkButton(
-            r_prompt_btns, text="📋 一键复制提示词", height=28,
+            r_prompt_btns, text="📋 一键复制生图提示词", height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#0284c7", hover_color="#0369a1",
             command=self._on_copy_thumb_prompt
@@ -3386,28 +3346,28 @@ class CPMovieApp(ctk.CTk):
             command=self._on_view_full_prompt_dialog
         ).pack(side="left")
 
-        # 一键 AI 生成封面大按钮
+        # 一键 AI 生成完整封面大按钮
         self.btn_gen_ai_bg = ctk.CTkButton(
-            card_ai, text="✨ AI 一键生成 16:9 场景背景",
-            height=36, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            card_ai, text="✨ AI 一键生成完整封面图 (人物+场景)",
+            height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color="#6366f1", hover_color="#4f46e5",
             command=self._on_generate_ai_bg
         )
         self.btn_gen_ai_bg.pack(fill="x", padx=14, pady=(8, 4))
 
-        # 本地背景与重置背景行
+        # 本地封面导入与重置行
         r_bg_aux = ctk.CTkFrame(card_ai, fg_color="transparent")
         r_bg_aux.pack(fill="x", padx=14, pady=(2, 6))
 
         ctk.CTkButton(
-            r_bg_aux, text="📁 导入本地 16:9 背景大图", height=28,
+            r_bg_aux, text="📁 选择/导入本地 16:9 封面图", height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#1e293b", hover_color="#334155",
             command=self._on_import_local_bg
         ).pack(side="left", fill="x", expand=True, padx=(0, 4))
 
         ctk.CTkButton(
-            r_bg_aux, text="🔄 重置背景", width=80, height=28,
+            r_bg_aux, text="🔄 重置默认", width=80, height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#18181b", hover_color="#27272a",
             command=self._on_clear_ai_bg
@@ -3783,9 +3743,9 @@ class CPMovieApp(ctk.CTk):
 
             params = self._get_active_thumb_params()
             img = ThumbnailGenerator.generate_viral_thumbnail(
-                character_img=demo_char,
+                character_img=None,
                 style=params["style"],
-                show_character=params["show_character"],
+                show_character=False,
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],
@@ -3861,7 +3821,7 @@ class CPMovieApp(ctk.CTk):
             return
         cfg = AIService.load_settings()
         if self.custom_ai_bg is not None:
-            self.lbl_thumb_ai_status.configure(text="✨ 当前已载入专属 16:9 场景背景", text_color=COLOR_SUCCESS)
+            self.lbl_thumb_ai_status.configure(text="✨ 当前已载入 16:9 完整封面底图 (人物+场景)", text_color=COLOR_SUCCESS)
         elif cfg.get("api_key"):
             mod = cfg.get("model", "FLUX.1")
             short_mod = mod.split("/")[-1]
@@ -3872,13 +3832,13 @@ class CPMovieApp(ctk.CTk):
     def _on_thumb_genre_changed(self, genre_val: str):
         if hasattr(self, "entry_thumb_prompt"):
             short_map = {
-                "古装宫廷": "华美宫殿长廊、落日余晖、红墙琉璃瓦、金丝软烟罗、古风唯美",
-                "修仙玄幻": "仙侠古风、缥缈云海、九天雷云、符文金火",
-                "都市豪门": "现代顶层豪宅夜景、落地玻璃幕墙、暖金水晶吊灯",
-                "战神修罗": "暗黑战场残垣、血色黄昏、空中漂浮火星余烬",
-                "青春校园": "日韩高中阳光走廊、树影微风、微醺暖阳散景",
-                "现代悬疑": "午夜雨中都市街道、积水倒影、幽蓝与紫红霓虹灯光",
-                "现代甜宠": "高档浪漫花艺咖啡厅、暖阳逆光、柔和马卡龙色调"
+                "古装宫廷": "华美宫殿长廊、落日余晖、英武帝王与倾城佳人、金丝软烟罗、古风唯美大片",
+                "修仙玄幻": "九天雷云符文金火、仙风道骨白衣剑尊凌空负手、霸气深沉气场、仙侠大片",
+                "都市豪门": "现代顶层豪宅夜景玻璃幕墙、冷峻霸道黑西装总裁与干练女主、高奢电影质感",
+                "战神修罗": "暗黑战场残垣火星余烬、浴血重铠战神持刃立于残阳之下、铁血肃杀大片",
+                "青春校园": "阳光走廊微风树影、校服少年与清纯少女对视回眸、青春治愈电影感",
+                "现代悬疑": "午夜雨中都市积水倒影、风衣警探冷峻持伞凝视镜头、霓虹冷光悬疑大片",
+                "现代甜宠": "暖阳花艺浪漫咖啡厅、温柔俊美男主与甜美少女深情对视、高甜暖调大片"
             }
             self.entry_thumb_prompt.delete(0, "end")
             self.entry_thumb_prompt.insert(0, short_map.get(genre_val, ""))
@@ -3906,12 +3866,13 @@ class CPMovieApp(ctk.CTk):
                 custom_prompt=prompt
             )
             def _done():
-                self.btn_gen_ai_bg.configure(state="normal", text="🤖 一键 AI 生成 16:9 背景")
+                self.btn_gen_ai_bg.configure(state="normal", text="✨ AI 一键生成完整封面图 (人物+场景)")
                 if ok and img:
                     self.custom_ai_bg = img
                     self._update_thumb_ai_status_label()
                     self._on_generate_thumbnail()
-                    self.show_toast("✨ 16:9 电影级场景背景已生成并载入！")
+                    self.show_toast("✨ 16:9 完整封面图（包含人物与场景）已成功生成并载入！")
+                    self.char_img_obj = None
                 else:
                     self.lbl_thumb_ai_status.configure(text=f"⚠️ 生成失败: {msg[:25]}", text_color="#ef4444")
                     messagebox.showerror("AI 生成异常", f"生成背景未成功:\n{msg}\n\n请检查【引擎与设置】中的 API Key 或网络连通性。")
@@ -3920,13 +3881,17 @@ class CPMovieApp(ctk.CTk):
         threading.Thread(target=_task, daemon=True).start()
 
     def _on_import_local_bg(self):
-        f = filedialog.askopenfilename(title="选择 16:9 场景背景图像", filetypes=[("图像文件", "*.png *.jpg *.jpeg *.webp *.bmp")])
+        f = filedialog.askopenfilename(
+            title="选择 16:9 封面图像 (包含人物与场景的高清截图/海报)",
+            filetypes=[("图像文件", "*.png *.jpg *.jpeg *.webp *.bmp")]
+        )
         if f:
             try:
                 self.custom_ai_bg = Image.open(f).convert("RGBA")
+                self.char_img_obj = None  # 完整画面一体化，不单独叠加抠图立绘
                 self._update_thumb_ai_status_label()
                 self._on_generate_thumbnail()
-                self.show_toast("✅ 已成功载入外部背景！")
+                self.show_toast(f"✅ 已载入完整封面图: {os.path.basename(f)}")
             except Exception as e:
                 messagebox.showerror("错误", f"无法载入图像: {e}")
 
@@ -3940,9 +3905,9 @@ class CPMovieApp(ctk.CTk):
         try:
             params = self._get_active_thumb_params()
             img = ThumbnailGenerator.generate_viral_thumbnail(
-                character_img=self.char_img_obj,
+                character_img=None,
                 style=params["style"],
-                show_character=params["show_character"],
+                show_character=False,
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],
@@ -4185,7 +4150,7 @@ class CPMovieApp(ctk.CTk):
                 output_dir=pkg_dir,
                 drama_title=drama_title,
                 ep_count=ep_count,
-                show_character=params["show_character"],
+                show_character=False,
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],

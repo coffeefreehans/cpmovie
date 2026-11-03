@@ -26,13 +26,13 @@ DEFAULT_PROVIDERS = {
 }
 
 GENRE_PROMPTS = {
-    "古装宫廷": "magnificent ancient Chinese imperial palace grand hall at sunset, ornate vermilion pillars, carved golden ornaments, soft silk curtains, warm candle and lantern glow, majestic cinematic atmosphere, 8k resolution, photorealistic, 16:9 widescreen, no text, no characters",
-    "修仙玄幻": "cinematic dark fantasy immortal cultivation world, misty mystical towering mountains, storm clouds with golden lightning, floating ancient runes and glowing embers, dramatic volumetric lighting, 8k resolution, photorealistic masterpiece, 16:9 widescreen, no text, no characters",
-    "都市豪门": "luxurious modern penthouse interior at night, floor-to-ceiling glass windows overlooking glowing metropolis skyline, warm golden ambient lights, sparkling crystal chandeliers, cinematic shallow depth of field, 8k resolution, photorealistic, 16:9 widescreen, no text, no characters",
-    "战神修罗": "epic dramatic battlefield under crimson twilight sky, ruined ancient fortress, embers floating in the dark air, smoke and volumetric rim light, hyper-realistic, dark cinematic atmosphere, 8k resolution, 16:9 widescreen, no text, no characters",
-    "青春校园": "sunlit high school campus corridor, soft gentle breeze through large windows, sunbeams casting shadows, warm nostalgic bokeh, anime aesthetic photorealistic, 8k resolution, 16:9 widescreen, no text, no characters",
-    "现代悬疑": "moody dark rainy city street at midnight, wet asphalt reflecting vibrant neon signs in cyan and magenta, atmospheric mist and shadows, cinematic noir thriller style, 8k resolution, 16:9 widescreen, no text, no characters",
-    "现代甜宠": "aesthetic luxury cafe patio with blooming flowers in golden hour sunshine, warm cozy romantic bokeh, soft pastel tones, cinematic commercial style, 8k resolution, 16:9 widescreen, no text, no characters"
+    "古装宫廷": "cinematic movie poster shot, magnificent ancient Chinese imperial palace grand hall at sunset, charismatic handsome Chinese emperor / prince in ornate embroidered gold dragon robes and elegant noble consort in flowing silk hanfu, intense dramatic gaze, warm lantern and candlelight, volumetric cinematic lighting, photorealistic masterpiece, 8k resolution, 16:9 widescreen, no text, no watermark",
+    "修仙玄幻": "cinematic movie poster shot, epic Chinese xianxia fantasy world, powerful handsome male immortal cultivator in flowing glowing robes standing on mystical mountain cliff, storm clouds with golden lightning, floating ancient runes and glowing sword energy, majestic volumetric lighting, 8k resolution, photorealistic masterpiece, 16:9 widescreen, no text, no watermark",
+    "都市豪门": "cinematic movie poster shot, luxurious modern penthouse at night overlooking glowing city skyline through glass wall, handsome charismatic billionaire CEO in sharp tailored black suit and elegant beautiful heroine, intense romantic and powerful tension, warm golden ambient lights, shallow depth of field, 8k resolution, photorealistic, 16:9 widescreen, no text, no watermark",
+    "战神修罗": "cinematic movie poster shot, epic dark battlefield under crimson twilight sky, battle-hardened handsome warrior commander in dark armor with burning red aura, fiery floating embers and smoke, intense commanding presence, cinematic lighting, hyper-realistic, 8k resolution, 16:9 widescreen, no text, no watermark",
+    "青春校园": "cinematic movie poster shot, handsome high school youth and charming sweet female student in uniforms standing in sunlit school hallway, warm nostalgic golden hour sunbeams and soft bokeh, beautiful photorealistic anime aesthetic, 8k resolution, 16:9 widescreen, no text, no watermark",
+    "现代悬疑": "cinematic movie poster shot, moody dark rainy city street at midnight, mysterious handsome detective in trench coat under streetlamp with reflections on wet asphalt, cyan and magenta neon rim lights, atmospheric mist and shadows, cinematic noir thriller style, 8k resolution, 16:9 widescreen, no text, no watermark",
+    "现代甜宠": "cinematic movie poster shot, luxury aesthetic flower cafe patio in golden hour sunshine, handsome charming male lead and beautiful sweet female lead looking affectionately at each other, soft pastel colors, warm cozy romantic bokeh, cinematic commercial style, 8k resolution, 16:9 widescreen, no text, no watermark"
 }
 
 class AIService:
@@ -84,26 +84,27 @@ class AIService:
             gen_url = f"{base_url}/images/generations"
             payload = {
                 "model": model.strip(),
-                "prompt": "test connection, solid color background",
+                "prompt": "test connection, cinematic movie shot",
                 "n": 1
             }
             # 根据模型类型自适应尺寸参数
-            if "dall-e" in model.lower():
+            if "flux" in model.lower():
+                payload["image_size"] = "1024x576"
+            elif "dall-e" in model.lower():
                 payload["size"] = "1024x1024"
             else:
-                payload["image_size"] = "1024x576"
                 payload["size"] = "1024x576"
-            
+
             t0 = time.time()
             resp = requests.post(gen_url, headers=headers, json=payload, timeout=12)
             cost_ms = int((time.time() - t0) * 1000)
             if resp.status_code == 200:
-                return True, f"✅ 连通成功！AI 生图接口响应正常 (延迟: {cost_ms}ms)"
+                return True, f"✅ 连通成功！生图端点正常响应 (延迟: {cost_ms}ms)"
             else:
-                err_text = resp.text[:200]
-                return False, f"❌ 接口返回错误 (HTTP {resp.status_code}): {err_text}"
+                err_msg = resp.text[:120]
+                return False, f"⚠️ HTTP {resp.status_code}: {err_msg}"
         except Exception as e:
-            return False, f"❌ 网络连接超时或无法连接接口: {str(e)[:150]}"
+            return False, f"❌ 网络或接口异常: {e}"
 
     @classmethod
     def build_full_prompt(
@@ -113,8 +114,8 @@ class AIService:
         custom_prompt: str = ""
     ) -> Tuple[str, str]:
         """
-        生成标准高定 AI 场景生图英文提示词 (正向 Prompt + 负向 Prompt)
-        专为 16:9 出海爆款短剧封面场景打造，支持直接粘贴至 Midjourney / SD / Flux / DALL-E
+        生成标准高定 AI 封面生图英文提示词 (正向 Prompt + 负向 Prompt)
+        包含完整的人物主体与电影级场景构图，直出 16:9 出海爆款短剧封面图
         """
         base_prompt = GENRE_PROMPTS.get(style_genre, GENRE_PROMPTS.get("修仙玄幻", ""))
         if custom_prompt and custom_prompt.strip():
@@ -128,10 +129,10 @@ class AIService:
             "8k resolution",
             "cinematic volumetric lighting",
             "photorealistic masterpiece",
-            "hyper-detailed background",
+            "dramatic movie poster composition",
             "no text",
             "no watermark",
-            "no characters"
+            "no logo"
         ]
         for t in tags:
             if t.lower() not in pos_prompt.lower():
@@ -139,8 +140,8 @@ class AIService:
 
         neg_prompt = (
             "text, watermark, typography, logo, signature, low quality, worst quality, "
-            "distorted, bad anatomy, extra limbs, blurry, out of frame, human, person, "
-            "character, face, cartoon, drawing, illustration"
+            "distorted eyes, deformed face, extra limbs, bad anatomy, blurry, out of frame, "
+            "jpeg artifacts"
         )
         return pos_prompt, neg_prompt
 
@@ -152,7 +153,7 @@ class AIService:
         custom_prompt: str = ""
     ) -> Tuple[bool, str, Optional[Image.Image]]:
         """
-        调用 AI 生成 16:9 超清电影级影视质感背景图（绝不带文字、绝不带主体人物，专为封面衬底设计）
+        调用 AI 直出 16:9 完整封面图（包含主角人物与电影级场景），专为 YouTube 头部爆款短剧打造
         """
         cfg = cls.load_settings()
         api_key = cfg.get("api_key", "").strip()
@@ -162,7 +163,7 @@ class AIService:
         if not api_key:
             return False, "未配置 AI API Key，请在【引擎与设置】中配置！", None
 
-        # 构建高定 16:9 提示词
+        # 构建高定 16:9 提示词（含人物与环境）
         full_prompt, _ = cls.build_full_prompt(drama_title, style_genre, custom_prompt)
 
         headers = {
@@ -183,53 +184,65 @@ class AIService:
         }
 
         gen_url = f"{base_url}/images/generations"
-
         try:
-            print(f"[AIService] 发起 AI 背景生图: model={model}, size={target_size}, prompt={full_prompt[:60]}...")
             resp = requests.post(gen_url, headers=headers, json=payload, timeout=60)
             if resp.status_code != 200:
-                # 尝试兼容标准 1024x1024 尺寸
-                if "size" in resp.text.lower() or "resolution" in resp.text.lower():
-                    payload["size"] = "1024x1024"
-                    payload.pop("image_size", None)
-                    resp = requests.post(gen_url, headers=headers, json=payload, timeout=60)
-
-            if resp.status_code != 200:
-                err_msg = resp.text[:200]
-                return False, f"AI 生图失败 (HTTP {resp.status_code}): {err_msg}", None
+                err_detail = resp.text[:200]
+                return False, f"AI 接口返回错误 (HTTP {resp.status_code}): {err_detail}", None
 
             data = resp.json()
-            items = data.get("data", [])
-            if not items:
-                return False, "AI 返回数据为空", None
+            image_url = ""
+            b64_data = ""
 
-            img_url = items[0].get("url")
-            b64_val = items[0].get("b64_json")
+            if "data" in data and len(data["data"]) > 0:
+                item = data["data"][0]
+                if "url" in item and item["url"]:
+                    image_url = item["url"]
+                elif "b64_json" in item and item["b64_json"]:
+                    b64_data = item["b64_json"]
+            elif "images" in data and len(data["images"]) > 0:
+                im_item = data["images"][0]
+                if isinstance(im_item, str):
+                    if im_item.startswith("http"):
+                        image_url = im_item
+                    else:
+                        b64_data = im_item
+                elif isinstance(im_item, dict):
+                    image_url = im_item.get("url", "")
+                    b64_data = im_item.get("b64_json", "")
 
-            pil_img = None
-            if img_url:
-                img_resp = requests.get(img_url, timeout=20)
+            img = None
+            if image_url:
+                img_resp = requests.get(image_url, timeout=30)
                 if img_resp.status_code == 200:
-                    pil_img = Image.open(io.BytesIO(img_resp.content)).convert("RGBA")
-            elif b64_val:
+                    img = Image.open(io.BytesIO(img_resp.content)).convert("RGBA")
+            elif b64_data:
                 import base64
-                img_bytes = base64.b64decode(b64_val)
-                pil_img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+                img_bytes = base64.b64decode(b64_data)
+                img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
 
-            if not pil_img:
-                return False, "未能成功解析 AI 返回的图像数据", None
+            if img is None:
+                return False, "未能从 AI 服务解析出有效图像数据", None
 
-            # 强制统一标准化为 1280x720 超清 16:9 画幅
-            if pil_img.size != (1280, 720):
-                pil_img = pil_img.resize((1280, 720), Image.Resampling.LANCZOS)
+            # 统一自适应规范至 1280x720 超清爆款画幅
+            if img.size != (1280, 720):
+                c_w, c_h = img.size
+                scale = max(1280 / c_w, 720 / c_h)
+                nw, nh = int(c_w * scale), int(c_h * scale)
+                img_res = img.resize((nw, nh), Image.Resampling.LANCZOS)
+                left = (nw - 1280) // 2
+                top = (nh - 720) // 2
+                img = img_res.crop((left, top, left + 1280, top + 720))
 
-            # 缓存保存到本地
+            # 缓存生成的背景图
             os.makedirs(AI_CACHE_DIR, exist_ok=True)
-            cache_name = f"ai_bg_{int(time.time())}.png"
-            cache_path = os.path.join(AI_CACHE_DIR, cache_name)
-            pil_img.save(cache_path, "PNG")
+            safe_title = "".join(c for c in drama_title if c.isalnum() or c in ("-", "_")).strip() or "cover"
+            cache_name = f"{safe_title}_{int(time.time())}.png"
+            cache_p = os.path.join(AI_CACHE_DIR, cache_name)
+            img.save(cache_p, "PNG")
 
-            return True, f"✅ AI 16:9 电影背景生成成功！({cache_name})", pil_img
-
+            return True, f"成功生成 16:9 完整封面图并缓存至 {cache_name}", img
+        except requests.exceptions.Timeout:
+            return False, "请求 AI 服务超时（60s），请检查网络代理或更换轻量生图模型", None
         except Exception as e:
-            return False, f"生图请求异常: {str(e)[:150]}", None
+            return False, f"生成异常: {e}", None
