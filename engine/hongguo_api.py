@@ -14,6 +14,7 @@ import uuid
 import gzip
 import hashlib
 import base64
+from engine.config_store import load_json_config, save_json_config, get_config_path
 
 SITE_ORIGIN = "https://hongguoduanju.com"
 
@@ -37,27 +38,23 @@ APP_DEVICE_PROFILE = {
     'compliance_status': '0', 'need_personal_recommend': '1', 'player_so_load': '1', 'is_android_pad_screen': '0',
 }
 
-DEVICE_CACHE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cache", "app_device.json")
+DEVICE_CACHE_PATH = get_config_path("app_device.json")
 _PLAYBACK_DEVICE = None
 
 def register_playback_device(force: bool = False) -> Dict[str, str]:
     """
-    全自动完成官方移动端匿名设备注册协议（纯内存单例 + 本地轻量持久化缓存），
+    全自动完成官方移动端匿名设备注册协议（纯内存单例 + 本地持久化缓存），
     获取可直接调用官方核心视频接口的动态 device_id 与 install_id
     """
     global _PLAYBACK_DEVICE
     if not force and _PLAYBACK_DEVICE and _PLAYBACK_DEVICE.get("device_id"):
         return _PLAYBACK_DEVICE
 
-    if not force and os.path.exists(DEVICE_CACHE_PATH):
-        try:
-            with open(DEVICE_CACHE_PATH, "r", encoding="utf-8") as f:
-                cached = json.load(f)
-                if cached.get("device_id") and cached.get("iid"):
-                    _PLAYBACK_DEVICE = cached
-                    return cached
-        except Exception:
-            pass
+    if not force:
+        cached = load_json_config("app_device.json", {})
+        if cached.get("device_id") and cached.get("iid"):
+            _PLAYBACK_DEVICE = cached
+            return cached
 
     now = int(time.time() * 1000)
     cdid = str(uuid.uuid4())
@@ -117,9 +114,7 @@ def register_playback_device(force: bool = False) -> Dict[str, str]:
         if device_id and install_id:
             _PLAYBACK_DEVICE = {'device_id': device_id, 'iid': install_id, 'cdid': cdid}
             try:
-                os.makedirs(os.path.dirname(DEVICE_CACHE_PATH), exist_ok=True)
-                with open(DEVICE_CACHE_PATH, "w", encoding="utf-8") as f:
-                    json.dump(_PLAYBACK_DEVICE, f)
+                save_json_config("app_device.json", _PLAYBACK_DEVICE)
             except Exception:
                 pass
             return _PLAYBACK_DEVICE
@@ -243,22 +238,18 @@ HEADERS = {
     'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8'
 }
 
-AUTH_CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cache", "hongguo_auth.json")
+AUTH_CACHE_FILE = get_config_path("hongguo_auth.json")
 
 def get_hongguo_auth_info() -> Dict:
-    """获取本地持久化的红果短剧账号授权凭证与 Cookie"""
-    if os.path.exists(AUTH_CACHE_FILE):
-        try:
-            with open(AUTH_CACHE_FILE, "r", encoding="utf-8") as f:
-                d = json.load(f)
-                c = d.get("cookie", "")
-                if ("sessionid" in c) or ("uid_tt" in c) or ("passport_csrf_token" in c):
-                    d["has_user_account"] = True
-                else:
-                    d["has_user_account"] = d.get("has_user_account", False)
-                return d
-        except Exception:
-            pass
+    """获取本地持久化的红果短剧账号授权凭证与 Cookie（优先从系统用户级持久化目录加载，升级永不丢失）"""
+    d = load_json_config("hongguo_auth.json", {})
+    if d and isinstance(d, dict):
+        c = d.get("cookie", "")
+        if ("sessionid" in c) or ("uid_tt" in c) or ("passport_csrf_token" in c):
+            d["has_user_account"] = True
+        else:
+            d["has_user_account"] = d.get("has_user_account", False)
+        return d
     return {"cookie": "", "is_logged_in": False, "has_user_account": False, "nickname": "", "updated_at": 0}
 
 def auto_acquire_hongguo_auth(target_url: str = "") -> Tuple[bool, str, Dict]:
@@ -281,9 +272,7 @@ def auto_acquire_hongguo_auth(target_url: str = "") -> Tuple[bool, str, Dict]:
                 "nickname": "官方访客极速通道 (前30集正片免费)",
                 "updated_at": int(time.time())
             }
-            os.makedirs(os.path.dirname(AUTH_CACHE_FILE), exist_ok=True)
-            with open(AUTH_CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(auth_data, f, ensure_ascii=False, indent=2)
+            save_json_config("hongguo_auth.json", auth_data)
             return True, "已成功获取官方最新访客凭据！前 30 集免费完整长片已全部解锁！", auth_data
     except Exception as e:
         pass
@@ -351,9 +340,7 @@ def save_hongguo_cookie(cookie_str: str) -> Tuple[bool, str]:
             "nickname": screen_name or ("已登录账号 (全集正片已解锁)" if has_account else "官方访客授权 (前3集免费试看)"),
             "updated_at": int(time.time())
         }
-        os.makedirs(os.path.dirname(AUTH_CACHE_FILE), exist_ok=True)
-        with open(AUTH_CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(auth_data, f, ensure_ascii=False, indent=2)
+        save_json_config("hongguo_auth.json", auth_data)
 
         status_msg = f"Cookie 绑定成功！已就绪 ({auth_data['nickname']})" if is_login else "Cookie 已保存并生效！"
         return True, status_msg
@@ -364,18 +351,12 @@ def save_hongguo_cookie(cookie_str: str) -> Tuple[bool, str]:
             "nickname": "本地已保存",
             "updated_at": int(time.time())
         }
-        os.makedirs(os.path.dirname(AUTH_CACHE_FILE), exist_ok=True)
-        with open(AUTH_CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(auth_data, f, ensure_ascii=False, indent=2)
+        save_json_config("hongguo_auth.json", auth_data)
         return True, "Cookie 已保存（网络校验超时，已本地生效）"
 
 def clear_hongguo_auth():
     """清除本地红果账号授权凭证"""
-    if os.path.exists(AUTH_CACHE_FILE):
-        try:
-            os.remove(AUTH_CACHE_FILE)
-        except Exception:
-            pass
+    save_json_config("hongguo_auth.json", {})
 
 
 # 官方 10 大核心短剧大类定义 (覆盖爆款热榜、男频爽剧、女频言情、现代都市、古装仙侠、悬疑脑洞、年代家庭、AI短剧、漫剧全库)

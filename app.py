@@ -28,6 +28,7 @@ from engine.seo_gen import SEOGenerator
 from engine.publisher import get_account_manager, get_publish_scheduler, start_google_oauth_flow
 from engine.hongguo_api import fetch_category_data, fetch_series_detail, CATEGORIES, GENRES, load_or_cache_cover_image, search_hongguo, clean_title, resolve_series_id
 from engine.download_manager import DownloadManager, DownloadTask
+from engine.config_store import load_json_config, save_json_config, get_user_data_dir, get_base_dir
 
 # 现代化商业深色色彩体系
 ctk.set_appearance_mode("Dark")
@@ -127,17 +128,14 @@ class CPMovieApp(ctk.CTk):
         self.custom_ai_bg: Optional[Image.Image] = None
         self.ai_bg_prompt: str = ""
 
-        # 默认保存路径
+        # 默认保存路径与持久化常规设置加载
         self.default_download_dir = os.path.join(current_dir, "downloads")
         self.default_output_dir = os.path.join(current_dir, "output")
         self.default_materials_dir = os.path.join(self.default_output_dir, "materials")
-        os.makedirs(self.default_download_dir, exist_ok=True)
-        os.makedirs(self.default_output_dir, exist_ok=True)
-        os.makedirs(self.default_materials_dir, exist_ok=True)
         self.last_materials_dir = ""
+        self._load_app_settings()
 
         # 收藏夹持久化
-        self.favorites_file = os.path.join(current_dir, "cache", "favorites.json")
         self.favorites: Dict[str, Dict] = {}
         self._init_favorites()
 
@@ -497,24 +495,58 @@ class CPMovieApp(ctk.CTk):
 
 
     # =========================================================================
-    # 收藏夹与免下载直通工坊核心方法
+    # 全局设置持久化与收藏夹核心方法
     # =========================================================================
-    def _init_favorites(self):
+    def _load_app_settings(self):
+        """从持久化配置系统安全加载常规设置（首选系统用户级目录 %APPDATA%/CPMovie，保证代码修改、升级、重构永不丢失配置）"""
+        default_settings = {
+            "download_dir": os.path.join(current_dir, "downloads"),
+            "output_dir": os.path.join(current_dir, "output"),
+            "materials_dir": os.path.join(current_dir, "output", "materials"),
+            "max_concurrency": 3
+        }
+        cfg = load_json_config("app_settings.json", default_settings)
+        if cfg.get("download_dir"):
+            self.default_download_dir = cfg["download_dir"]
+        if cfg.get("output_dir"):
+            self.default_output_dir = cfg["output_dir"]
+        if cfg.get("materials_dir"):
+            self.default_materials_dir = cfg["materials_dir"]
+        if cfg.get("max_concurrency") and hasattr(self, "download_mgr"):
+            try:
+                c = int(cfg["max_concurrency"])
+                self.download_mgr.set_max_concurrency(c)
+            except Exception:
+                pass
         try:
-            if os.path.exists(self.favorites_file):
-                with open(self.favorites_file, "r", encoding="utf-8") as f:
-                    self.favorites = json.load(f)
-            else:
-                self.favorites = {}
+            os.makedirs(self.default_download_dir, exist_ok=True)
+            os.makedirs(self.default_output_dir, exist_ok=True)
+            os.makedirs(self.default_materials_dir, exist_ok=True)
+        except Exception:
+            pass
+
+    def _save_app_settings(self):
+        """双重保险持久化保存常规全局配置（写入操作系统用户级持久化目录与本地 cache）"""
+        cfg = {
+            "download_dir": getattr(self, "default_download_dir", os.path.join(current_dir, "downloads")),
+            "output_dir": getattr(self, "default_output_dir", os.path.join(current_dir, "output")),
+            "materials_dir": getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials")),
+            "max_concurrency": getattr(self.download_mgr, "max_concurrency", 3) if hasattr(self, "download_mgr") else 3
+        }
+        save_json_config("app_settings.json", cfg)
+
+    def _init_favorites(self):
+        """加载收藏夹短剧（双重保险读取用户持久化目录与本地 cache）"""
+        try:
+            self.favorites = load_json_config("favorites.json", {})
         except Exception as e:
             print(f"[Favorites] 初始化异常: {e}")
             self.favorites = {}
 
     def _save_favorites(self):
+        """持久化保存收藏夹短剧（写入用户持久化目录与本地 cache）"""
         try:
-            os.makedirs(os.path.dirname(self.favorites_file), exist_ok=True)
-            with open(self.favorites_file, "w", encoding="utf-8") as f:
-                json.dump(self.favorites, f, ensure_ascii=False, indent=2)
+            save_json_config("favorites.json", self.favorites)
         except Exception as e:
             print(f"[Favorites] 保存异常: {e}")
 
@@ -3863,13 +3895,14 @@ class CPMovieApp(ctk.CTk):
             os.startfile(self.default_output_dir)
 
     def _on_change_materials_dir(self):
-        d = filedialog.askdirectory(title="选择封面素材默认导出目录", initialdir=self.default_materials_dir)
+        d = filedialog.askdirectory(title="选择封面素材默认导出目录", initialdir=self.default_materials_dir, parent=self)
         if d:
             self.default_materials_dir = d
             if hasattr(self, "set_entry_mat_dir"):
                 self.set_entry_mat_dir.delete(0, "end")
                 self.set_entry_mat_dir.insert(0, d)
-            self.show_toast("✅ 封面素材默认导出目录已更新！")
+            self._save_app_settings()
+            self.show_toast("✅ 封面素材默认导出目录已永久保存！")
 
     # =========================================================================
     # 模块 5: 视频文案资料包 (YouTube 中英双语发布套件)
@@ -5447,7 +5480,13 @@ class CPMovieApp(ctk.CTk):
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#0284c7", hover_color="#0369a1",
             command=self._on_copy_thumb_prompt
-        ).pack(side="left")
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            r_mat_acts, text="💾 保存全局常规设置", height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER,
+            command=self._on_save_app_settings_btn
+        ).pack(side="right")
 
         # 提示卡片
         tips_card = ctk.CTkFrame(card, fg_color="#111116", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
@@ -5545,15 +5584,31 @@ class CPMovieApp(ctk.CTk):
             if hasattr(self, "dash_card_active"):
                 stats = self.download_mgr.get_stats()
                 self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency} 线程")
+            self._save_app_settings()
         except Exception:
             pass
 
     def _on_change_download_dir(self):
-        f = filedialog.askdirectory(title="选择分集默认下载保存目录")
+        f = filedialog.askdirectory(title="选择分集默认下载保存目录", parent=self)
         if f:
             self.default_download_dir = f
             self.set_entry_dir.delete(0, "end")
             self.set_entry_dir.insert(0, f)
+            self._save_app_settings()
+            self.show_toast("✅ 分集默认下载保存目录已永久保存！")
+
+    def _on_save_app_settings_btn(self):
+        """用户主动点击【保存常规设置】按钮"""
+        if hasattr(self, "set_entry_dir"):
+            d = self.set_entry_dir.get().strip()
+            if d:
+                self.default_download_dir = d
+        if hasattr(self, "set_entry_mat_dir"):
+            m = self.set_entry_mat_dir.get().strip()
+            if m:
+                self.default_materials_dir = m
+        self._save_app_settings()
+        self.show_toast("✅ 全局目录与常规配置已永久保存！升级与重构永不丢失")
 
     def _auto_ensure_hongguo_auth(self):
         """全自动在启动时静默获取并激活最新官方授权凭据，用户完全无需手动操作"""

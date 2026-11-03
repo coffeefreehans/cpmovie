@@ -45,6 +45,8 @@ def get_base_dir() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+from engine.config_store import load_json_config, save_json_config, get_user_data_dir, get_base_dir
+
 # =========================================================================
 # 1. 账号管理器 (AccountManager) - 彻底使用 RLock 防死锁
 # =========================================================================
@@ -58,25 +60,25 @@ class AccountManager:
         self.accounts: List[Dict[str, Any]] = []
         self.load_accounts()
 
-
-        # 初始为空，由用户按需真实绑定
     def load_accounts(self):
         with self.lock:
-            if os.path.exists(self.accounts_file):
-                try:
-                    with open(self.accounts_file, "r", encoding="utf-8") as f:
-                        loaded = json.load(f)
-                        # 彻底清除历史残留的虚拟演示账号，确保仅展示用户真实绑定账号
-                        self.accounts = [a for a in loaded if a.get("id") != "acc_demo_us_01" and "Demo888" not in a.get("channel_id", "")]
-                except Exception as e:
-                    logger.error(f"加载账号列表失败: {e}")
-                    self.accounts = []
+            try:
+                loaded = load_json_config("publish_accounts.json", {})
+                if isinstance(loaded, dict) and "accounts" in loaded:
+                    loaded_list = loaded["accounts"]
+                elif isinstance(loaded, list):
+                    loaded_list = loaded
+                else:
+                    loaded_list = []
+                self.accounts = [a for a in loaded_list if a.get("id") != "acc_demo_us_01" and "Demo888" not in a.get("channel_id", "")]
+            except Exception as e:
+                logger.error(f"加载账号列表失败: {e}")
+                self.accounts = []
 
     def save_accounts(self):
         with self.lock:
             try:
-                with open(self.accounts_file, "w", encoding="utf-8") as f:
-                    json.dump(self.accounts, f, ensure_ascii=False, indent=2)
+                save_json_config("publish_accounts.json", {"accounts": self.accounts})
             except Exception as e:
                 logger.error(f"保存账号列表失败: {e}")
 
@@ -325,19 +327,22 @@ class PublishScheduler:
 
     def load_tasks(self):
         with self.lock:
-            if os.path.exists(self.tasks_file):
-                try:
-                    with open(self.tasks_file, "r", encoding="utf-8") as f:
-                        self.tasks = json.load(f)
-                except Exception as e:
-                    logger.error(f"加载发布任务失败: {e}")
+            try:
+                loaded = load_json_config("publish_tasks.json", {})
+                if isinstance(loaded, dict) and "tasks" in loaded:
+                    self.tasks = loaded["tasks"]
+                elif isinstance(loaded, list):
+                    self.tasks = loaded
+                else:
                     self.tasks = []
+            except Exception as e:
+                logger.error(f"加载发布任务失败: {e}")
+                self.tasks = []
 
     def save_tasks(self):
         with self.lock:
             try:
-                with open(self.tasks_file, "w", encoding="utf-8") as f:
-                    json.dump(self.tasks, f, ensure_ascii=False, indent=2)
+                save_json_config("publish_tasks.json", {"tasks": self.tasks})
             except Exception as e:
                 logger.error(f"保存发布任务失败: {e}")
 

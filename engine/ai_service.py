@@ -5,15 +5,9 @@ import requests
 from typing import Dict, Any, Optional, Tuple, List
 from PIL import Image
 import io
+from engine.config_store import load_json_config, save_json_config, get_base_dir, get_user_data_dir
 
-def get_base_dir() -> str:
-    """获取程序工作根目录"""
-    import sys
-    if getattr(sys, 'frozen', False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-SETTINGS_FILE = os.path.join(get_base_dir(), "cache", "ai_settings.json")
+SETTINGS_FILE = os.path.join(get_user_data_dir(), "ai_settings.json")
 AI_CACHE_DIR = os.path.join(get_base_dir(), "cache", "ai_backgrounds")
 
 DEFAULT_PROVIDERS = {
@@ -44,7 +38,7 @@ GENRE_PROMPTS = {
 class AIService:
     @staticmethod
     def load_settings() -> Dict[str, Any]:
-        """加载 AI 引擎配置"""
+        """加载 AI 引擎配置（优先从系统用户级持久化目录加载，确保升级/修改永不丢失）"""
         default_cfg = {
             "enabled": False,
             "provider": "custom",
@@ -53,26 +47,12 @@ class AIService:
             "model": "dall-e-3",
             "prompt_style": "修仙玄幻"
         }
-        if os.path.exists(SETTINGS_FILE):
-            try:
-                with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    default_cfg.update(data)
-            except Exception as e:
-                print(f"[AIService] 读取配置异常: {e}")
-        return default_cfg
+        return load_json_config("ai_settings.json", default_cfg)
 
     @staticmethod
     def save_settings(cfg: Dict[str, Any]) -> bool:
-        """持久化保存 AI 引擎配置"""
-        try:
-            os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-            with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-                json.dump(cfg, f, ensure_ascii=False, indent=2)
-            return True
-        except Exception as e:
-            print(f"[AIService] 保存配置异常: {e}")
-            return False
+        """持久化保存 AI 引擎配置（双重保险写入系统用户级目录与本地 cache 目录）"""
+        return save_json_config("ai_settings.json", cfg)
 
     @staticmethod
     def test_connection(api_key: str, base_url: str, model: str) -> Tuple[bool, str]:
