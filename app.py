@@ -2254,6 +2254,26 @@ class CPMovieApp(ctk.CTk):
             )
             btn_thumb.pack(side="right", padx=2)
 
+            if act_cnt > 0:
+                ctk.CTkButton(
+                    h_bar,
+                    text=f"⏸️ 暂停本剧 ({act_cnt})",
+                    width=92, height=28,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    fg_color="#334155", hover_color="#475569",
+                    command=lambda s=st: self._pause_drama_tasks(s)
+                ).pack(side="right", padx=2)
+
+            if pause_cnt > 0 or fail_cnt > 0:
+                ctk.CTkButton(
+                    h_bar,
+                    text=f"▶️ 继续本剧 ({pause_cnt + fail_cnt})",
+                    width=92, height=28,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                    fg_color="#065f46", hover_color="#047857",
+                    command=lambda s=st: self._resume_drama_tasks(s)
+                ).pack(side="right", padx=2)
+
             if fail_cnt > 0:
                 btn_retry = ctk.CTkButton(
                     h_bar,
@@ -2337,17 +2357,27 @@ class CPMovieApp(ctk.CTk):
 
         lbl_status = tk.Label(
             c_right, text=s_text,
-            font=(FONT_FAMILY, 9, "bold"), fg=s_color, bg="#1e1e2d", width=8
+            font=(FONT_FAMILY, 9, "bold"), fg=s_color, bg="#1e1e2d", width=7
         )
-        lbl_status.pack(side="left", padx=(0, 6))
+        lbl_status.pack(side="left", padx=(0, 4))
 
-        btn_act = ctk.CTkButton(
-            c_right, text="操作", width=62, height=26,
+        # 主操作按钮 (开始/暂停/打开)
+        btn_toggle = ctk.CTkButton(
+            c_right, text="操作", width=56, height=26,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             fg_color="#27272a", hover_color="#3f3f46",
             command=lambda tid=task.task_id: self._on_task_action_toggle(tid)
         )
-        btn_act.pack(side="left", padx=2)
+        btn_toggle.pack(side="left", padx=2)
+
+        # 专用单集重试/重下按钮 (随时一键重新拉取官方1080P正片重下)
+        btn_retry = ctk.CTkButton(
+            c_right, text="🔄 重试", width=56, height=26,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            fg_color="#27272a", hover_color="#3f3f46",
+            command=lambda tid=task.task_id: self._on_task_force_retry(tid)
+        )
+        btn_retry.pack(side="left", padx=2)
 
         btn_del = ctk.CTkButton(
             c_right, text="✕", width=28, height=26,
@@ -2388,7 +2418,7 @@ class CPMovieApp(ctk.CTk):
         )
         lbl_info.pack(fill="x")
 
-        self._configure_task_action_btn(task, btn_act)
+        self._configure_task_action_btn(task, btn_toggle, btn_retry)
 
         # 缓存控件引用以备平滑局部刷新
         self.task_widget_rows[task.task_id] = {
@@ -2396,27 +2426,16 @@ class CPMovieApp(ctk.CTk):
             "prog_bar": prog_bar,
             "lbl_info": lbl_info,
             "lbl_status": lbl_status,
-            "btn_act": btn_act
+            "btn_toggle": btn_toggle,
+            "btn_retry": btn_retry
         }
 
     def _auto_retry_single_task(self, task: DownloadTask):
-        """全自动静默重新获取官方授权并重试该任务"""
-        def _worker():
-            try:
-                from engine.hongguo_api import auto_acquire_hongguo_auth
-                auto_acquire_hongguo_auth()
-            except Exception:
-                pass
-            task.url = ""
-            task.spade_a = ""
-            task.error_msg = ""
-            self.download_mgr.resume_task(task.task_id)
-            self.safe_after(self._refresh_hongguo_auth_ui)
-        import threading
-        threading.Thread(target=_worker, daemon=True).start()
+        """全自动重新获取官方授权并重试该任务"""
+        self._on_task_force_retry(task.task_id)
 
     def _on_task_action_toggle(self, tid: str):
-        """处理任务行操作按钮点击 (打开目录、暂停、恢复、自动重试获取授权)"""
+        """处理任务行主操作按钮点击 (打开目录、暂停、恢复、开始)"""
         task = self.download_mgr.tasks.get(tid)
         if not task:
             return
@@ -2428,12 +2447,28 @@ class CPMovieApp(ctk.CTk):
             elif task.save_dir and os.path.exists(task.save_dir):
                 import subprocess
                 subprocess.Popen(f'explorer "{os.path.abspath(task.save_dir)}"')
-        elif task.status == "downloading":
+        elif task.status in ["downloading", "waiting"]:
             self.download_mgr.pause_task(tid)
-        elif task.status in ["paused", "waiting"]:
+        elif task.status in ["paused", "failed"]:
             self.download_mgr.resume_task(tid)
-        elif task.status == "failed":
-            self._auto_retry_single_task(task)
+
+    def _on_task_force_retry(self, tid: str):
+        """无论处于何种状态，一键强制重试/重下该集完整正片"""
+        task = self.download_mgr.tasks.get(tid)
+        if not task:
+            return
+        self.download_mgr.retry_task(tid)
+        self.show_toast(f"🔄 已重新调度《{task.series_title}》第 {task.ep_index} 集")
+
+    def _pause_drama_tasks(self, series_title: str):
+        """一键暂停该短剧的所有未完成任务"""
+        self.download_mgr.pause_series(series_title)
+        self.show_toast(f"⏸️ 已暂停《{series_title}》的下载任务")
+
+    def _resume_drama_tasks(self, series_title: str):
+        """一键继续/开始该短剧的所有暂停任务"""
+        self.download_mgr.resume_series(series_title)
+        self.show_toast(f"▶️ 已继续《{series_title}》的下载任务")
 
     def _on_task_delete_click(self, tid: str):
         self.download_mgr.delete_task(tid, delete_file=True)
@@ -2445,15 +2480,27 @@ class CPMovieApp(ctk.CTk):
                 pass
         self._tasks_ui_dirty = True
 
-    def _configure_task_action_btn(self, task: DownloadTask, btn: ctk.CTkButton):
+    def _configure_task_action_btn(self, task: DownloadTask, btn_toggle: ctk.CTkButton, btn_retry: Optional[ctk.CTkButton] = None):
         if task.status == "completed":
-            btn.configure(text="📂 打开", fg_color="#1e293b", hover_color="#334155")
+            btn_toggle.configure(text="📂 打开", fg_color="#1e293b", hover_color="#334155")
+            if btn_retry:
+                btn_retry.configure(text="🔄 重下", fg_color="#27272a", hover_color="#3f3f46")
         elif task.status == "downloading":
-            btn.configure(text="⏸️ 暂停", fg_color="#27272a", hover_color="#3f3f46")
-        elif task.status in ["paused", "waiting"]:
-            btn.configure(text="▶️ 继续", fg_color="#064e3b", hover_color="#047857")
+            btn_toggle.configure(text="⏸️ 暂停", fg_color="#92400e", hover_color="#78350f")
+            if btn_retry:
+                btn_retry.configure(text="🔄 重试", fg_color="#27272a", hover_color="#3f3f46")
+        elif task.status == "waiting":
+            btn_toggle.configure(text="⏸️ 暂停", fg_color="#374151", hover_color="#4b5563")
+            if btn_retry:
+                btn_retry.configure(text="🔄 重试", fg_color="#27272a", hover_color="#3f3f46")
+        elif task.status == "paused":
+            btn_toggle.configure(text="▶️ 开始", fg_color="#065f46", hover_color="#047857")
+            if btn_retry:
+                btn_retry.configure(text="🔄 重试", fg_color="#27272a", hover_color="#3f3f46")
         elif task.status == "failed":
-            btn.configure(text="🔄 重试", fg_color="#dc2626", hover_color="#b91c1c")
+            btn_toggle.configure(text="▶️ 开始", fg_color="#065f46", hover_color="#047857")
+            if btn_retry:
+                btn_retry.configure(text="🔄 重试", fg_color="#dc2626", hover_color="#b91c1c")
 
     def _format_task_info(self, task: DownloadTask) -> str:
         d_str = format_bytes(task.downloaded_bytes)
@@ -2493,7 +2540,7 @@ class CPMovieApp(ctk.CTk):
                         widgets["lbl_status"].configure(text=st, fg=sc)
                     except Exception:
                         widgets["lbl_status"].configure(text=st, text_color=sc)
-                    self._configure_task_action_btn(task, widgets["btn_act"])
+                    self._configure_task_action_btn(task, widgets.get("btn_toggle", widgets.get("btn_act")), widgets.get("btn_retry"))
                 except Exception:
                     pass
         self.safe_after(_update)

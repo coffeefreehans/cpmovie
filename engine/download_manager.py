@@ -234,6 +234,54 @@ class DownloadManager:
                 task.url = ""
                 self._notify_update(task)
 
+    def retry_task(self, task_id: str):
+        """无论当前是失败、已完成、已暂停还是下载中，强制重置并重新调度下载该集"""
+        with self.lock:
+            task = self.tasks.get(task_id)
+            if not task:
+                return
+            task.cancel_requested = True
+            if os.path.exists(task.save_path):
+                try:
+                    os.remove(task.save_path)
+                except Exception:
+                    pass
+            tmp_f = task.save_path + ".tmp"
+            if os.path.exists(tmp_f):
+                try:
+                    os.remove(tmp_f)
+                except Exception:
+                    pass
+            task.status = "waiting"
+            task.cancel_requested = False
+            task.error_msg = ""
+            task.url = ""
+            task.spade_a = ""
+            task.progress = 0.0
+            task.downloaded_bytes = 0
+            task.speed = 0.0
+            self._notify_update(task)
+
+    def pause_series(self, series_title: str):
+        """一键暂停某部短剧的所有未完成任务"""
+        with self.lock:
+            for task in self.tasks.values():
+                if task.series_title == series_title and task.status in ["waiting", "downloading"]:
+                    task.status = "paused"
+                    task.cancel_requested = True
+                    task.speed = 0.0
+                    self._notify_update(task)
+
+    def resume_series(self, series_title: str):
+        """一键继续/开始某部短剧的所有暂停或失败任务"""
+        with self.lock:
+            for task in self.tasks.values():
+                if task.series_title == series_title and task.status in ["paused", "failed"]:
+                    task.status = "waiting"
+                    task.cancel_requested = False
+                    task.error_msg = ""
+                    self._notify_update(task)
+
     def delete_task(self, task_id: str, delete_file: bool = False):
         with self.lock:
             task = self.tasks.get(task_id)
@@ -399,20 +447,26 @@ class DownloadManager:
                                 pass
 
                         if stream_info and stream_info.get("url"):
-                            task.url = stream_info["url"]
-                            task.spade_a = stream_info.get("spade_a", "")
-                        else:
+                            cand_u = stream_info["url"]
+                            if "/video/public/" not in cand_u and "360p.mp4" not in cand_u:
+                                task.url = cand_u
+                                task.spade_a = stream_info.get("spade_a", "")
+                            else:
+                                stream_info = None
+                        if not task.url:
                             try:
                                 from engine.hongguo_api import auto_acquire_hongguo_auth, fetch_episode_stream_info
                                 auto_acquire_hongguo_auth()
                                 stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=8)
                                 if stream_info and stream_info.get("url"):
-                                    task.url = stream_info["url"]
-                                    task.spade_a = stream_info.get("spade_a", "")
+                                    cand_u = stream_info["url"]
+                                    if "/video/public/" not in cand_u and "360p.mp4" not in cand_u:
+                                        task.url = cand_u
+                                        task.spade_a = stream_info.get("spade_a", "")
                             except Exception:
                                 pass
                             if not task.url:
-                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口限制或需要账号授权，可点击重试）")
+                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口限制或需要账号授权，可点击【🔄 重试】）")
 
                     # 2. 检查是否有未完成的断点临时文件
                     existing_bytes = 0
@@ -539,22 +593,21 @@ class DownloadManager:
                             os.rename(tmp_path, task.save_path)
 
                         # 校验视频有效性，杜绝 10 秒预览残片
-                        file_sz = os.path.getsize(task.save_path) if os.path.exists(task.save_path) else 0
-                        if file_sz < 1024 * 1024:
-                            try:
-                                from engine.ffmpeg_mgr import MediaInfo
-                                minfo = MediaInfo.get_video_info(task.save_path)
-                                dur = minfo.get("duration", 0)
-                                if 0 < dur <= 15:
-                                    try:
-                                        os.remove(task.save_path)
-                                    except Exception:
-                                        pass
-                                    raise RuntimeError("检测到为平台 10 秒试看预览切片而非完整正片，已自动拦截保护！请登录红果账号解锁完整正片！")
-                            except RuntimeError:
-                                raise
-                            except Exception:
-                                pass
+                        try:
+                            from engine.ffmpeg_mgr import MediaInfo
+                            minfo = MediaInfo.get_video_info(task.save_path)
+                            dur = minfo.get("duration", 0)
+                            if 0 < dur <= 20:
+                                try:
+                                    os.remove(task.save_path)
+                                except Exception:
+                                    pass
+                                task.url = ""
+                                raise RuntimeError(f"检测到为平台 10 秒试看预览残片 (时长 {dur:.1f}s)，已自动拦截保护！请点击【🔄 重试】重新拉取完整正片")
+                        except RuntimeError:
+                            raise
+                        except Exception:
+                            pass
 
                         task.status = "completed"
                         task.progress = 1.0
