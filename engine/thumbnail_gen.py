@@ -1081,28 +1081,15 @@ class ThumbnailGenerator:
                             except Exception:
                                 pass
 
-            # 3. 导出 02_人物透明立绘.png
-            p02 = os.path.join(out_dir, "02_人物透明立绘.png")
-            if char_img is not None:
+            # 3. 仅在显式开启独立立绘时导出 02_人物透明立绘.png (一体化大片模式自动略过)
+            if show_character and char_img is not None:
+                p02 = os.path.join(out_dir, "02_人物透明立绘.png")
                 try:
                     char_rgba = char_img.convert("RGBA")
                     char_rgba.save(p02, "PNG")
                     exported_files.append("02_人物透明立绘.png")
                 except Exception:
                     pass
-            else:
-                for cand_cut in [
-                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu_v2.jpg"),
-                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu.jpg")
-                ]:
-                    if cand_cut and os.path.exists(cand_cut):
-                        try:
-                            im = Image.open(cand_cut).convert("RGBA")
-                            im.save(p02, "PNG")
-                            exported_files.append("02_人物透明立绘.png")
-                            break
-                        except Exception:
-                            pass
 
             # 4. 导出 03_场景背景大图.png
             p03 = os.path.join(out_dir, "03_场景背景大图.png")
