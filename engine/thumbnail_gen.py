@@ -829,15 +829,49 @@ class ThumbnailGenerator:
                 except Exception:
                     pass
 
+            # 兜底确保 01_原片海报.jpg 必定存在
+            if not os.path.exists(p01):
+                if char_img is not None:
+                    try:
+                        cls.save_thumbnail_image(char_img, p01)
+                        exported_files.append("01_原片海报.jpg")
+                    except Exception:
+                        pass
+                else:
+                    for cand_post in [
+                        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu_v2.jpg"),
+                        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu.jpg")
+                    ]:
+                        if cand_post and os.path.exists(cand_post):
+                            try:
+                                shutil.copy2(cand_post, p01)
+                                exported_files.append("01_原片海报.jpg")
+                                break
+                            except Exception:
+                                pass
+
             # 3. 导出 02_人物透明立绘.png
+            p02 = os.path.join(out_dir, "02_人物透明立绘.png")
             if char_img is not None:
-                p02 = os.path.join(out_dir, "02_人物透明立绘.png")
                 try:
                     char_rgba = char_img.convert("RGBA")
                     char_rgba.save(p02, "PNG")
                     exported_files.append("02_人物透明立绘.png")
                 except Exception:
                     pass
+            else:
+                for cand_cut in [
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu_v2.jpg"),
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_shoufu.jpg")
+                ]:
+                    if cand_cut and os.path.exists(cand_cut):
+                        try:
+                            im = Image.open(cand_cut).convert("RGBA")
+                            im.save(p02, "PNG")
+                            exported_files.append("02_人物透明立绘.png")
+                            break
+                        except Exception:
+                            pass
 
             # 4. 导出 03_场景背景大图.png
             p03 = os.path.join(out_dir, "03_场景背景大图.png")

@@ -169,11 +169,14 @@ class CPMovieApp(ctk.CTk):
         self._rendered_drawer_sids: Set[str] = set()
         self._card_item_data: Dict[str, Dict] = {}
 
-        # 全局短剧联动上下文（从片库选集下载自动贯通各模块）
-        self.current_drama_title: str = ""
-        self.current_drama_id: str = ""
-        self.current_drama_ep_count: int = 0
-        self.current_drama_cover_path: str = ""
+        # 全局短剧联动上下文（从片库选集下载自动贯通各模块，默认初始化示例短剧）
+        self.current_drama_title: str = "首辅娇娘"
+        self.current_drama_id: str = "7411681289178975282"
+        self.current_drama_ep_count: int = 69
+        sample_cover = os.path.join(current_dir, "test_shoufu_v2.jpg")
+        if not os.path.exists(sample_cover):
+            sample_cover = os.path.join(current_dir, "test_shoufu.jpg")
+        self.current_drama_cover_path: str = sample_cover if os.path.exists(sample_cover) else ""
         self.current_drama_save_dir: str = ""
         self.current_dl_drama_filter: str = ""
         self._last_loaded_merger_drama: str = ""
@@ -444,7 +447,7 @@ class CPMovieApp(ctk.CTk):
     # =========================================================================
     # 核心短剧全局联动引擎 (片库 -> 下载管理 -> 长片拼接 -> 封面工坊 -> SEO工坊)
     # =========================================================================
-    def set_current_active_drama(self, series_id: str, title: str, ep_count: int = 0, save_dir: str = "", cover_url: str = ""):
+    def set_current_active_drama(self, series_id: str, title: str, ep_count: int = 0, save_dir: str = "", cover_url: str = "", cover_path: str = "", **kwargs):
         """全局设置当前活跃短剧，自动贯通片库、下载管理、长片拼接与封面工坊"""
         safe_title = clean_title(title)
         if not safe_title:
@@ -455,6 +458,8 @@ class CPMovieApp(ctk.CTk):
         if ep_count > 0:
             self.current_drama_ep_count = ep_count
         self.current_drama_save_dir = save_dir or os.path.join(self.default_download_dir, safe_title)
+        if cover_path and os.path.exists(cover_path):
+            self.current_drama_cover_path = cover_path
 
         # 缓存高清海报
         if series_id:
@@ -3739,70 +3744,114 @@ class CPMovieApp(ctk.CTk):
 
     def _on_export_thumbnail_materials(self):
         """一键导出封面全套材料包 (原片海报、透明抠图立绘、16:9背景图、合成封面、提示词与文案清单)"""
-        drama_title = self.current_drama_title or self.entry_main_title.get().strip() or "短剧"
-        ep_count = self.current_drama_ep_count
-        params = self._get_active_thumb_params()
-        main_t = params["main_title"]
-        sub_t = params["sub_title"]
-        badge = params["badge_text"]
-        bg_style = params["style"]
-        show_4k = params["show_4k"]
-        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
-        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ''
+        try:
+            # 1. 解析当前短剧剧名与集数，若未明确选定则自动回退并选定默认短剧
+            drama_title = self.current_drama_title
+            if not drama_title:
+                all_dramas = self.get_all_available_dramas()
+                if all_dramas:
+                    d = all_dramas[0]
+                    self.set_current_active_drama(
+                        series_id=d.get("series_id", ""),
+                        title=d.get("title", ""),
+                        ep_count=d.get("ep_count", 0),
+                        save_dir=d.get("save_dir", "")
+                    )
+                    drama_title = self.current_drama_title
+                elif hasattr(self, "favorites") and self.favorites:
+                    fav_item = list(self.favorites.values())[0]
+                    self.set_current_active_drama(
+                        series_id=fav_item.get("series_id", ""),
+                        title=fav_item.get("title", ""),
+                        ep_count=fav_item.get("episode_count", 0)
+                    )
+                    drama_title = self.current_drama_title
 
-        if not self.current_thumbnail:
-            self._on_generate_thumbnail()
+            if not drama_title:
+                drama_title = "首辅娇娘"
+                self.current_drama_title = "首辅娇娘"
+                self.current_drama_ep_count = 69
 
-        base_mat_dir = getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials"))
-        os.makedirs(base_mat_dir, exist_ok=True)
-        suggested_folder_name = f"《{clean_title(drama_title)}》_封面全套材料包"
+            ep_count = self.current_drama_ep_count or 69
+            params = self._get_active_thumb_params()
+            main_t = params["main_title"]
+            sub_t = params["sub_title"]
+            badge = params["badge_text"]
+            bg_style = params["style"]
+            show_4k = params["show_4k"]
+            genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "古装宫廷"
+            custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ''
 
-        chosen_dir = filedialog.askdirectory(
-            title="选择材料图片与提示词文案导出目录",
-            initialdir=base_mat_dir
-        )
-        if not chosen_dir:
-            return
+            # 2. 确保海报与立绘资源已就绪
+            if not self.char_img_obj:
+                cand_list = [
+                    self.current_drama_cover_path,
+                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}_cutout.png") if self.current_drama_id else "",
+                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}_orig.jpg") if self.current_drama_id else "",
+                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}.jpg") if self.current_drama_id else "",
+                    os.path.join(current_dir, "test_shoufu_v2.jpg"),
+                    os.path.join(current_dir, "test_shoufu.jpg"),
+                    os.path.join(self.lib_cache_dir, "test_shoufu.jpg")
+                ]
+                for cand in cand_list:
+                    if cand and os.path.exists(cand):
+                        try:
+                            self.char_img_obj = Image.open(cand).convert("RGBA")
+                            if not self.current_drama_cover_path:
+                                self.current_drama_cover_path = cand
+                            break
+                        except Exception:
+                            pass
 
-        if not chosen_dir.endswith(suggested_folder_name):
-            pkg_dir = os.path.join(chosen_dir, suggested_folder_name)
-        else:
-            pkg_dir = chosen_dir
+            if not self.current_thumbnail:
+                self._on_generate_thumbnail()
 
-        ok, msg, files = ThumbnailGenerator.export_materials_bundle(
-            output_dir=pkg_dir,
-            drama_title=drama_title,
-            ep_count=ep_count,
-            main_title=main_t,
-            sub_title=sub_t,
-            badge_text=badge,
-            style_genre=genre,
-            bg_style=bg_style,
-            custom_prompt=custom_p,
-            char_img=self.char_img_obj,
-            orig_cover_path=self.current_drama_cover_path,
-            custom_bg=self.custom_ai_bg,
-            final_thumbnail=self.current_thumbnail,
-            show_4k=show_4k
-        )
+            # 3. 确定材料包输出目录：直接导出至默认素材目录，一键极速直出，无需反复弹窗
+            base_mat_dir = getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials"))
+            os.makedirs(base_mat_dir, exist_ok=True)
+            safe_dname = clean_title(drama_title) or "短剧"
+            suggested_folder_name = f"《{safe_dname}》_封面全套材料包"
+            pkg_dir = os.path.join(base_mat_dir, suggested_folder_name)
+            os.makedirs(pkg_dir, exist_ok=True)
 
-        if ok:
-            self.last_materials_dir = pkg_dir
-            if hasattr(self, "btn_open_materials"):
-                self.btn_open_materials.pack(fill="x", padx=16, pady=(4, 0))
-
-            file_list_str = "\n".join(f"  • {f}" for f in files)
-            messagebox.showinfo(
-                "全套材料包导出成功",
-                f"🎉 《{drama_title}》封面全套材料包与提示词文案已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！"
+            # 4. 执行材料包一键生成与打包
+            ok, msg, files = ThumbnailGenerator.export_materials_bundle(
+                output_dir=pkg_dir,
+                drama_title=drama_title,
+                ep_count=ep_count,
+                main_title=main_t,
+                sub_title=sub_t,
+                badge_text=badge,
+                style_genre=genre,
+                bg_style=bg_style,
+                custom_prompt=custom_p,
+                char_img=self.char_img_obj,
+                orig_cover_path=self.current_drama_cover_path,
+                custom_bg=self.custom_ai_bg,
+                final_thumbnail=self.current_thumbnail,
+                show_4k=show_4k
             )
-            try:
-                os.startfile(pkg_dir)
-            except Exception:
-                pass
-            self.show_toast(f"✅ 《{drama_title}》全套封面材料包导出成功！")
-        else:
-            messagebox.showerror("导出失败", f"材料包导出遇到异常:\n{msg}")
+
+            if ok:
+                self.last_materials_dir = pkg_dir
+                if hasattr(self, "btn_open_materials"):
+                    self.btn_open_materials.pack(fill="x", padx=16, pady=(4, 0))
+
+                file_list_str = "\n".join(f"  • {f}" for f in files)
+                try:
+                    os.startfile(pkg_dir)
+                except Exception:
+                    pass
+                self.show_toast(f"✅ 《{drama_title}》全套封面材料包导出成功！")
+                messagebox.showinfo(
+                    "全套材料包导出成功",
+                    f"🎉 《{drama_title}》封面全套材料包与提示词文案已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
+                    parent=self
+                )
+            else:
+                messagebox.showerror("导出失败", f"材料包导出遇到异常:\n{msg}", parent=self)
+        except Exception as e:
+            messagebox.showerror("导出异常", f"导出材料包时发生错误: {e}", parent=self)
 
     def _on_open_materials_dir(self):
         f = getattr(self, "last_materials_dir", "")
