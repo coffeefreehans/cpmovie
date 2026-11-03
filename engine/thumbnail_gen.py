@@ -571,10 +571,12 @@ class ThumbnailGenerator:
         return canvas
 
     @classmethod
+    @classmethod
     def generate_viral_thumbnail(
         cls,
-        character_img: Optional[Image.Image] = None,
+        character_img=None,
         style: str = "poster_blur",
+        show_character: bool = True,
         show_main_title: bool = True,
         main_title: str = "短剧大片",
         show_sub_title: bool = False,
@@ -590,24 +592,33 @@ class ThumbnailGenerator:
         title_color_scheme: str = "gold_white",
         char_side: str = "right",
         char_scale: float = 1.0,
-        custom_bg: Optional[Image.Image] = None,
+        custom_bg=None,
         show_4k: bool = True,
-        output_path: Optional[str] = None
-    ) -> Image.Image:
+        output_path=None
+    ):
         """
         合成对标 YouTube 头部播放量大号的工业级短剧爆款封面（1280x720 标准出海画幅，支持自定义标题、副标题、角标与防盗水印）
         """
+        from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
+
         # 1. 创建背景（优先原片电影感弥散或 AI 场景图）
         canvas = cls.create_background(style, character_img, custom_bg=custom_bg)
         if "war" in style or "crimson" in style:
             canvas = cls.draw_ember_particles(canvas, count=28)
 
-        # 2. 贴入人物立绘主体
-        text_start_x = int(cls.WIDTH * 0.06)
-        avail_text_w = int(cls.WIDTH * 0.48)
+        # 2. 判断是否居中排版 (未启用人物立绘或无立绘图片时，自动转为 16:9 全画幅场景大片模式)
+        effective_char = character_img if show_character else None
+        is_centered = (effective_char is None)
 
-        if character_img:
-            char = character_img.convert("RGBA")
+        if is_centered:
+            text_start_x = int(cls.WIDTH * 0.06)
+            avail_text_w = int(cls.WIDTH * 0.88)
+        else:
+            text_start_x = int(cls.WIDTH * 0.06)
+            avail_text_w = int(cls.WIDTH * 0.48)
+
+        if effective_char:
+            char = effective_char.convert("RGBA")
             is_transparent = cls.is_cutout_transparent(char)
 
             if not is_transparent:
@@ -667,7 +678,7 @@ class ThumbnailGenerator:
         if show_badge and badge_pos in ["top_left", "top_right"]:
             canvas = cls.draw_corner_badge(canvas, badge_text, pos=badge_pos)
 
-        # 4. 动态计算标题排版尺寸与垂直居中
+        # 4. 动态计算标题排版尺寸与居中位置
         lines = []
         title_font = None
         title_total_h = 0
@@ -678,38 +689,60 @@ class ThumbnailGenerator:
             lines = cls.smart_split_title(clean_t)
             t_len = len(clean_t)
 
-            if len(lines) == 1:
-                if t_len <= 3:
-                    base_font_size = 116
-                elif t_len <= 5:
-                    base_font_size = 100
-                elif t_len <= 7:
-                    base_font_size = 88
+            if is_centered:
+                # 满画幅全景大片模式 (对标《燃烧的世界》《爷爷刀快》)
+                if len(lines) == 1:
+                    if t_len <= 4:
+                        base_font_size = 120
+                    elif t_len <= 6:
+                        base_font_size = 110
+                    elif t_len <= 8:
+                        base_font_size = 98
+                    elif t_len <= 11:
+                        base_font_size = 86
+                    else:
+                        base_font_size = 76
+                    line_height = int(base_font_size * 1.15)
                 else:
-                    base_font_size = 76
-                line_height = int(base_font_size * 1.12)
+                    if any(len(l) > 7 for l in lines):
+                        base_font_size = 80
+                    else:
+                        base_font_size = 94
+                    line_height = int(base_font_size * 1.15)
             else:
-                if any(len(l) > 6 for l in lines):
-                    base_font_size = 72
+                # 侧边人物模式
+                if len(lines) == 1:
+                    if t_len <= 3:
+                        base_font_size = 116
+                    elif t_len <= 5:
+                        base_font_size = 100
+                    elif t_len <= 7:
+                        base_font_size = 88
+                    else:
+                        base_font_size = 76
+                    line_height = int(base_font_size * 1.12)
                 else:
-                    base_font_size = 84
-                line_height = int(base_font_size * 1.14)
+                    if any(len(l) > 6 for l in lines):
+                        base_font_size = 72
+                    else:
+                        base_font_size = 84
+                    line_height = int(base_font_size * 1.14)
 
-            # 检查是否超出可用宽度，如有则自适应收缩
+            # 校验是否超出可用宽度，自适应缩小
             test_font = cls.get_font(base_font_size, is_chinese=True, bold=True)
             td_chk = ImageDraw.Draw(canvas)
             for l in lines:
                 bb = td_chk.textbbox((0, 0), l, font=test_font)
-                while (bb[2] - bb[0]) > avail_text_w and base_font_size > 48:
+                while (bb[2] - bb[0]) > avail_text_w and base_font_size > 44:
                     base_font_size -= 4
                     test_font = cls.get_font(base_font_size, is_chinese=True, bold=True)
                     bb = td_chk.textbbox((0, 0), l, font=test_font)
-                line_height = int(base_font_size * 1.12)
+                line_height = int(base_font_size * 1.14)
 
             title_font = test_font
             title_total_h = len(lines) * line_height
 
-        # 合集腰带高度计算（仅在腰带模式时在主标题下方占用排版高度）
+        # 合计高度计算（居中模式时根据下方占用排版高度）
         badge_clean = "".join(c for c in (badge_text or "").strip() if ord(c) < 10000).strip()
         has_belt = (show_badge and badge_pos == "belt" and bool(badge_clean))
         badge_h = 44 if has_belt else 0
@@ -718,30 +751,38 @@ class ThumbnailGenerator:
         if clean_sub in ["THE LEGEND RETURNS · AWAKEN", "AWAKEN SSS-RANK SYSTEM", "SWEET ROMANCE"]:
             clean_sub = ""
         has_sub = (show_sub_title and bool(clean_sub))
-        sub_h = 42 if (has_sub and sub_title_pos == "above") else (34 if (has_sub and sub_title_pos == "below") else 0)
+        sub_h = 48 if (has_sub and sub_title_pos == "above") else (38 if (has_sub and sub_title_pos == "below") else 0)
 
-        spacing_badge = 16 if (title_total_h and badge_h) else 0
-        spacing_sub = 14 if (has_sub and (title_total_h or badge_h)) else 0
+        spacing_badge = 18 if (title_total_h and badge_h) else 0
+        spacing_sub = 16 if (has_sub and (title_total_h or badge_h)) else 0
         total_block_h = title_total_h + spacing_badge + badge_h + spacing_sub + sub_h
 
-        # 视觉重心计算：在可用高度内自然居中微靠上
-        curr_y = max(75, int((cls.HEIGHT * 0.92 - total_block_h) / 2))
+        # 视觉居中计算
+        if is_centered:
+            # 满画幅电影大片：靠下方居中黄金分割，留出上方场景大景深
+            curr_y = max(int(cls.HEIGHT * 0.42), int((cls.HEIGHT * 0.90 - total_block_h)))
+        else:
+            curr_y = max(75, int((cls.HEIGHT * 0.92 - total_block_h) / 2))
 
         # 5. 绘制副标题 (上方前缀标模式，如「穿越大明之」)
         if has_sub and sub_title_pos == "above":
-            font_sub_top = cls.get_font(38, is_chinese=True, bold=True)
+            font_sub_top = cls.get_font(40 if is_centered else 38, is_chinese=True, bold=True)
+            td_chk = ImageDraw.Draw(canvas)
+            bb_sub = td_chk.textbbox((0, 0), clean_sub, font=font_sub_top)
+            sub_w = bb_sub[2] - bb_sub[0]
+            sub_x = int((cls.WIDTH - sub_w) / 2) if is_centered else (text_start_x + 4)
             cls.render_3d_text(
                 canvas, clean_sub,
-                (text_start_x + 4, curr_y),
+                (sub_x, curr_y),
                 font_sub_top,
-                fill_color=(251, 113, 133),  # 霓虹珊瑚红
+                fill_color=(251, 113, 133),  # 霓虹粉红
                 stroke_color=(0, 0, 0),
                 stroke_width=4,
                 shadow_offset=(3, 3)
             )
-            curr_y += 48
+            curr_y += 50
 
-        # 6. 绘制大片 3D 艺术主标题
+        # 6. 绘制大片 3D 艺术立体主标题
         if show_main_title and lines and title_font:
             if "crimson" in title_color_scheme or "red" in title_color_scheme:
                 color_palette = [(244, 63, 94), (255, 215, 0), (255, 255, 255)]
@@ -749,14 +790,18 @@ class ThumbnailGenerator:
                 color_palette = [(56, 189, 248), (255, 255, 255), (255, 215, 0)]
             elif "pink" in title_color_scheme:
                 color_palette = [(244, 114, 182), (255, 222, 60), (255, 255, 255)]
-            else:  # gold_white (经典 YouTube 爆款璀璨暗金撞色)
+            else:  # gold_white (经典 YouTube 爆款璀璨金白配色)
                 color_palette = [(255, 222, 60), (255, 255, 255), (56, 189, 248)]
 
+            td_chk = ImageDraw.Draw(canvas)
             for idx, line in enumerate(lines):
                 col = color_palette[idx % len(color_palette)]
+                bb_l = td_chk.textbbox((0, 0), line, font=title_font)
+                lw = bb_l[2] - bb_l[0]
+                line_x = int((cls.WIDTH - lw) / 2) if is_centered else text_start_x
                 cls.render_3d_text(
                     canvas, line,
-                    (text_start_x, curr_y),
+                    (line_x, curr_y),
                     title_font,
                     fill_color=col,
                     stroke_color=(0, 0, 0),
@@ -765,7 +810,7 @@ class ThumbnailGenerator:
                 )
                 curr_y += line_height
 
-        # 7. 绘制爆款合集腰带 (如果选择了腰带模式)
+        # 7. 绘制播放合集腰带 (胶囊红标模式)
         if has_belt:
             curr_y += spacing_badge
             badge_font = cls.get_font(24, is_chinese=any(ord(c) > 127 for c in badge_clean), bold=True)
@@ -774,20 +819,20 @@ class ThumbnailGenerator:
             bw = (b_bbox[2] - b_bbox[0]) + 52
             bh = 44
 
-            badge_x = text_start_x
+            badge_x = int((cls.WIDTH - bw) / 2) if is_centered else text_start_x
             badge_y = curr_y
 
             badge_layer = Image.new("RGBA", (cls.WIDTH, cls.HEIGHT), (0, 0, 0, 0))
             bl_draw = ImageDraw.Draw(badge_layer)
 
-            # 腰带阴影
+            # 投影
             for s_off in range(1, 4):
                 bl_draw.rounded_rectangle(
                     [badge_x + s_off, badge_y + s_off, badge_x + bw + s_off, badge_y + bh + s_off],
                     radius=bh // 2, fill=(0, 0, 0, 60 - s_off * 15)
                 )
 
-            # 腰带配色方案
+            # 配色胶囊
             if "gold" in badge_style or "black" in badge_style:
                 bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, fill=(20, 20, 24, 245))
                 bl_draw.rounded_rectangle([badge_x, badge_y, badge_x + bw, badge_y + bh], radius=bh // 2, outline=(245, 158, 11, 230), width=2)
@@ -830,21 +875,23 @@ class ThumbnailGenerator:
         # 8. 绘制副标题 (下方看点副标模式，如「山河为证 · 重塑大明」)
         if has_sub and sub_title_pos == "below":
             curr_y += spacing_sub
-            sub_font = cls.get_font(23, is_chinese=True, bold=True)
+            sub_font = cls.get_font(24 if is_centered else 23, is_chinese=True, bold=True)
             s_draw = ImageDraw.Draw(canvas)
             s_bbox = s_draw.textbbox((0, 0), clean_sub, font=sub_font)
             sw = s_bbox[2] - s_bbox[0] + 32
             sh = 38
             sub_y = curr_y
 
+            sub_x = int((cls.WIDTH - sw) / 2) if is_centered else text_start_x
+
             sub_layer = Image.new("RGBA", (cls.WIDTH, cls.HEIGHT), (0, 0, 0, 0))
             sl_draw = ImageDraw.Draw(sub_layer)
-            sl_draw.rounded_rectangle([text_start_x, sub_y, text_start_x + sw, sub_y + sh], radius=6, fill=(15, 23, 42, 215), outline=(245, 158, 11, 180), width=1)
-            sl_draw.rectangle([text_start_x, sub_y, text_start_x + 4, sub_y + sh], fill=(245, 158, 11, 255))
+            sl_draw.rounded_rectangle([sub_x, sub_y, sub_x + sw, sub_y + sh], radius=6, fill=(15, 23, 42, 215), outline=(245, 158, 11, 180), width=1)
+            sl_draw.rectangle([sub_x, sub_y, sub_x + 4, sub_y + sh], fill=(245, 158, 11, 255))
             canvas = Image.alpha_composite(canvas, sub_layer)
 
             t_draw = ImageDraw.Draw(canvas)
-            t_draw.text((text_start_x + 16, sub_y + 5), clean_sub, font=sub_font, fill=(254, 240, 138))
+            t_draw.text((sub_x + 16, sub_y + 5), clean_sub, font=sub_font, fill=(254, 240, 138))
 
         # 9. 绘制专属频道/作者防盗水印
         if show_watermark and watermark_text.strip():
@@ -885,6 +932,7 @@ class ThumbnailGenerator:
         output_dir: str,
         drama_title: str,
         ep_count: int = 0,
+        show_character: bool = True,
         show_main_title: bool = True,
         main_title: str = "",
         show_sub_title: bool = False,
@@ -1074,7 +1122,8 @@ class ThumbnailGenerator:
             thumb_to_save = final_thumbnail
             if thumb_to_save is None:
                 thumb_to_save = cls.create_complete_thumbnail(
-                    character_image=char_img,
+                    character_image=char_img if show_character else None,
+                    show_character=show_character,
                     show_main_title=show_main_title,
                     main_title=main_t_show,
                     show_sub_title=show_sub_title,

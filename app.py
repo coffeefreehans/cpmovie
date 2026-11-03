@@ -531,6 +531,7 @@ class CPMovieApp(ctk.CTk):
                 pass
         
         self.thumb_prefs = {
+            "show_character": cfg.get("thumb_show_character", True),
             "show_main_title": cfg.get("thumb_show_main_title", True),
             "show_sub_title": cfg.get("thumb_show_sub_title", True),
             "sub_title_text": cfg.get("thumb_sub_title_text", ""),
@@ -563,6 +564,7 @@ class CPMovieApp(ctk.CTk):
         if hasattr(self, "chk_show_main_title"):
             try:
                 cfg.update({
+                    "thumb_show_character": bool(self.chk_show_char.get()) if hasattr(self, "chk_show_char") else True,
                     "thumb_show_main_title": bool(self.chk_show_main_title.get()),
                     "thumb_show_sub_title": bool(self.chk_show_sub_title.get()),
                     "thumb_sub_title_text": self.entry_thumb_sub_title.get().strip() if hasattr(self, "entry_thumb_sub_title") else "",
@@ -3263,12 +3265,12 @@ class CPMovieApp(ctk.CTk):
         )
         ctrl_frame.pack(side="left", fill="y", padx=(0, 12))
 
-        # 头部：当前选定短剧与原图
+        # 头部：当前选定短剧
         top_bar = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#312e81")
         top_bar.pack(fill="x", padx=10, pady=(10, 6))
 
         hb_top = ctk.CTkFrame(top_bar, fg_color="transparent")
-        hb_top.pack(fill="x", padx=12, pady=(10, 4))
+        hb_top.pack(fill="x", padx=12, pady=(10, 10))
 
         self.thumb_drama_lbl = ctk.CTkLabel(
             hb_top,
@@ -3285,22 +3287,46 @@ class CPMovieApp(ctk.CTk):
         )
         self.combo_thumb_drama.pack(side="right")
 
-        hb_bot = ctk.CTkFrame(top_bar, fg_color="transparent")
+        # ---------------------------------------------------------------------
+        # 图层控制: 👤 右侧主角人物立绘 (可一键开启/关闭)
+        # ---------------------------------------------------------------------
+        prefs = getattr(self, "thumb_prefs", {})
+        card_char = ctk.CTkFrame(ctrl_frame, fg_color="#181824", corner_radius=8, border_width=1, border_color="#3b82f6")
+        card_char.pack(fill="x", padx=10, pady=6)
+
+        r_char_hdr = ctk.CTkFrame(card_char, fg_color="transparent")
+        r_char_hdr.pack(fill="x", padx=12, pady=(10, 4))
+
+        self.chk_show_char = ctk.CTkCheckBox(
+            r_char_hdr, text="启用右侧人物立绘 (关闭则为16:9全景大片)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#f8fafc",
+            command=self._on_thumb_param_changed
+        )
+        if prefs.get("show_character", True):
+            self.chk_show_char.select()
+        else:
+            self.chk_show_char.deselect()
+        self.chk_show_char.pack(side="left")
+
+        hb_bot = ctk.CTkFrame(card_char, fg_color="transparent")
         hb_bot.pack(fill="x", padx=12, pady=(4, 10))
 
-        ctk.CTkButton(
-            hb_bot, text="🖼️ 更换封面原图", height=28,
+        self.btn_load_char = ctk.CTkButton(
+            hb_bot, text="👤 选择人物原图", height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#27272a", hover_color="#3f3f46",
             command=self._on_load_char_img
-        ).pack(side="left")
+        )
+        self.btn_load_char.pack(side="left")
 
-        ctk.CTkButton(
+        self.btn_rembg_char = ctk.CTkButton(
             hb_bot, text="🤖 一键AI抠图", height=28, width=95,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#312e81", hover_color="#4338ca",
             command=self._on_rembg_char
-        ).pack(side="left", padx=(6, 0))
+        )
+        self.btn_rembg_char.pack(side="left", padx=(6, 0))
 
         self.lbl_char_status = ctk.CTkLabel(
             hb_bot, text="已载入原片海报", font=ctk.CTkFont(family=FONT_FAMILY, size=10),
@@ -3309,13 +3335,13 @@ class CPMovieApp(ctk.CTk):
         self.lbl_char_status.pack(side="left", padx=(10, 0), fill="x", expand=True)
 
         # ---------------------------------------------------------------------
-        # 核心功能 1: 🤖 AI 智能生成 16:9 场景背景
+        # 核心功能 1: 🤖 16:9 场景背景底图 (AI 智能生成 / 本地 16:9 导入)
         # ---------------------------------------------------------------------
         card_ai = ctk.CTkFrame(ctrl_frame, fg_color="#14141c", corner_radius=10, border_width=1, border_color="#3730a3")
         card_ai.pack(fill="x", padx=10, pady=6)
 
         ctk.CTkLabel(
-            card_ai, text="🤖 AI 智能生成 16:9 场景背景",
+            card_ai, text="🤖 16:9 电影级场景背景 (底图)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color="#c7d2fe"
         ).pack(anchor="w", padx=14, pady=(12, 6))
@@ -3363,11 +3389,29 @@ class CPMovieApp(ctk.CTk):
         # 一键 AI 生成封面大按钮
         self.btn_gen_ai_bg = ctk.CTkButton(
             card_ai, text="✨ AI 一键生成 16:9 场景背景",
-            height=38, font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            height=36, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color="#6366f1", hover_color="#4f46e5",
             command=self._on_generate_ai_bg
         )
-        self.btn_gen_ai_bg.pack(fill="x", padx=14, pady=(10, 4))
+        self.btn_gen_ai_bg.pack(fill="x", padx=14, pady=(8, 4))
+
+        # 本地背景与重置背景行
+        r_bg_aux = ctk.CTkFrame(card_ai, fg_color="transparent")
+        r_bg_aux.pack(fill="x", padx=14, pady=(2, 6))
+
+        ctk.CTkButton(
+            r_bg_aux, text="📁 导入本地 16:9 背景大图", height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#1e293b", hover_color="#334155",
+            command=self._on_import_local_bg
+        ).pack(side="left", fill="x", expand=True, padx=(0, 4))
+
+        ctk.CTkButton(
+            r_bg_aux, text="🔄 重置背景", width=80, height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#18181b", hover_color="#27272a",
+            command=self._on_clear_ai_bg
+        ).pack(side="left")
 
         self.lbl_thumb_ai_status = ctk.CTkLabel(
             card_ai, text="未配置 AI 密钥",
@@ -3656,6 +3700,7 @@ class CPMovieApp(ctk.CTk):
         ep_c = self.current_drama_ep_count
         default_badge = "持续更新中......" if ep_c == 0 else f"1-{ep_c} 纯享合集"
 
+        show_char = bool(self.chk_show_char.get()) if hasattr(self, "chk_show_char") else True
         show_main_t = bool(self.chk_show_main_title.get()) if hasattr(self, "chk_show_main_title") else True
         main_t = self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else drama
         if not main_t and show_main_t:
@@ -3700,6 +3745,7 @@ class CPMovieApp(ctk.CTk):
             badge_style = "youtube_red"
 
         return {
+            "show_character": show_char,
             "show_main_title": show_main_t,
             "main_title": main_t,
             "show_sub_title": show_sub_t,
@@ -3739,6 +3785,7 @@ class CPMovieApp(ctk.CTk):
             img = ThumbnailGenerator.generate_viral_thumbnail(
                 character_img=demo_char,
                 style=params["style"],
+                show_character=params["show_character"],
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],
@@ -3762,11 +3809,24 @@ class CPMovieApp(ctk.CTk):
             print(f"[ThumbPreview] 渲染异常: {e}")
 
     def _on_load_char_img(self):
-        f = filedialog.askopenfilename(title="选择主角原图", filetypes=[("图像文件", "*.png *.jpg *.jpeg *.webp *.bmp")])
+        f = filedialog.askopenfilename(title="选择主角人物原图/海报", filetypes=[("图像文件", "*.png *.jpg *.jpeg *.webp *.bmp")])
         if f:
-            self.char_img_obj = Image.open(f).convert("RGBA")
-            self.lbl_char_status.configure(text=f"已载入原图: {os.path.basename(f)}", text_color=COLOR_TEXT_MAIN)
-            self._on_generate_thumbnail()
+            try:
+                raw_img = Image.open(f).convert("RGBA")
+                self.char_img_obj = raw_img
+                if hasattr(self, "chk_show_char"):
+                    self.chk_show_char.select()
+                # 检查是否已经是纯净透明免抠图
+                if ThumbnailGenerator.is_cutout_transparent(raw_img):
+                    self.lbl_char_status.configure(text=f"✅ 已载入纯净透明立绘: {os.path.basename(f)}", text_color=COLOR_SUCCESS)
+                    self._on_generate_thumbnail()
+                else:
+                    # 普通海报/照片（带背景），自动在后台启动 AI 抠图以提炼纯净人物立绘，杜绝方形黑边
+                    self.lbl_char_status.configure(text=f"已载入原图: {os.path.basename(f)} (正在AI自动抠图...)", text_color="#38bdf8")
+                    self._on_generate_thumbnail()
+                    self._on_rembg_char()
+            except Exception as e:
+                self.show_toast(f"❌ 载入原图失败: {e}")
 
     def _on_rembg_char(self):
         if not self.char_img_obj:
@@ -3882,6 +3942,7 @@ class CPMovieApp(ctk.CTk):
             img = ThumbnailGenerator.generate_viral_thumbnail(
                 character_img=self.char_img_obj,
                 style=params["style"],
+                show_character=params["show_character"],
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],
@@ -4124,6 +4185,7 @@ class CPMovieApp(ctk.CTk):
                 output_dir=pkg_dir,
                 drama_title=drama_title,
                 ep_count=ep_count,
+                show_character=params["show_character"],
                 show_main_title=params["show_main_title"],
                 main_title=params["main_title"],
                 show_sub_title=params["show_sub_title"],
