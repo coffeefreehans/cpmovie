@@ -2144,6 +2144,9 @@ class CPMovieApp(ctk.CTk):
             comp_cnt = sum(1 for t in tasks if t.status == "completed")
             active_cnt = sum(1 for t in tasks if t.status == "downloading")
             fail_cnt = sum(1 for t in tasks if t.status == "failed")
+            pause_cnt = sum(1 for t in tasks if t.status == "paused")
+            wait_cnt = sum(1 for t in tasks if t.status == "waiting")
+            act_cnt = active_cnt + wait_cnt
 
             # 智能初次默认收缩：新长剧(>10集)默认折叠，瞬时秒开；点击【展开分集】即可查看明细
             if st not in self._dramas_seen:
@@ -2343,8 +2346,8 @@ class CPMovieApp(ctk.CTk):
         c_right = tk.Frame(row, bg="#1e1e2d")
         c_right.pack(side="right", padx=(6, 10), pady=4)
 
-        if task.status == "failed" and "专享" in task.error_msg:
-            s_color, s_text = ("#f59e0b", "🔒 App专享")
+        if task.status == "failed" and any(k in task.error_msg for k in ["版权", "专享", "需红果", "需账号", "保护"]):
+            s_color, s_text = ("#f59e0b", "🔒 需账号")
         else:
             status_colors = {
                 "waiting": ("#ca8a04", "等待中"),
@@ -2512,9 +2515,9 @@ class CPMovieApp(ctk.CTk):
         elif task.status == "completed":
             return f"{d_str}  |  100% 已就绪"
         elif task.status == "failed":
-            if "版权" in task.error_msg or "专享" in task.error_msg:
-                return f"🔒 官方限制: 该集受版权保护"
-            return f"⚠️ 下载受阻: {task.error_msg} (点击重试自动重新鉴权)"
+            if any(k in task.error_msg for k in ["版权", "专享", "需红果", "需账号", "保护"]):
+                return "🔒 官方限制: 第6集起受保护，请点右上角【官方授权】绑定后点【重试】"
+            return f"⚠️ 下载受阻: {task.error_msg} (可点击【🔄 重试】)"
         return f"{d_str} / {t_str}  |  {pct_str}  {sp_str}"
 
     def _on_download_task_update(self, task: DownloadTask):
@@ -2747,9 +2750,9 @@ class CPMovieApp(ctk.CTk):
             col = "#059669"
             hov = "#047857"
         else:
-            txt = "⚡ 官方授权已就绪"
-            col = "#059669"
-            hov = "#047857"
+            txt = "🔑 访客模式 (前5集免费)"
+            col = "#ca8a04"
+            hov = "#a16207"
 
         if hasattr(self, 'btn_hongguo_auth_lib'):
             self.btn_hongguo_auth_lib.configure(text=txt, fg_color=col, hover_color=hov)

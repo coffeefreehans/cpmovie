@@ -419,54 +419,29 @@ class DownloadManager:
 
                 try:
 
-                    # 1. 解析直链与 CENC 解密密钥参数 (带 3 次微重试)
+                    # 1. 解析直链与 CENC 解密密钥参数
                     if not task.url:
-                        from engine.hongguo_api import fetch_episode_stream_info
-                        stream_info = None
-                        for s_try in range(2):
-                            if task.cancel_requested:
-                                task.status = "paused"
-                                task.speed = 0.0
-                                return
-                            try:
-                                stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=5)
-                                if stream_info and stream_info.get("url"):
-                                    break
-                            except Exception:
-                                pass
-                            time.sleep(0.4 * (s_try + 1))
+                        from engine.hongguo_api import fetch_episode_stream_info, get_hongguo_auth_info
+                        auth_info = get_hongguo_auth_info()
+                        has_account = auth_info.get("has_user_account", False)
 
-                        if not stream_info or not stream_info.get("url"):
-                            # 全自动静默刷新官方授权并重试解析
-                            try:
-                                from engine.hongguo_api import auto_acquire_hongguo_auth
-                                ok, msg, info = auto_acquire_hongguo_auth()
-                                if ok:
-                                    stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=8)
-                            except Exception:
-                                pass
+                        stream_info = None
+                        try:
+                            stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=6)
+                        except Exception:
+                            pass
 
                         if stream_info and stream_info.get("url"):
                             cand_u = stream_info["url"]
                             if "/video/public/" not in cand_u and "360p.mp4" not in cand_u:
                                 task.url = cand_u
                                 task.spade_a = stream_info.get("spade_a", "")
-                            else:
-                                stream_info = None
+
                         if not task.url:
-                            try:
-                                from engine.hongguo_api import auto_acquire_hongguo_auth, fetch_episode_stream_info
-                                auto_acquire_hongguo_auth()
-                                stream_info = fetch_episode_stream_info(task.series_id, task.vid, timeout=8)
-                                if stream_info and stream_info.get("url"):
-                                    cand_u = stream_info["url"]
-                                    if "/video/public/" not in cand_u and "360p.mp4" not in cand_u:
-                                        task.url = cand_u
-                                        task.spade_a = stream_info.get("spade_a", "")
-                            except Exception:
-                                pass
-                            if not task.url:
-                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口限制或需要账号授权，可点击【🔄 重试】）")
+                            if task.ep_index > 5 and not has_account:
+                                raise RuntimeError("第6集起为官方保护剧集，需红果账号授权。请点击右上角【官方授权】绑定后重试！")
+                            else:
+                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口繁忙，可点击【🔄 重试】）")
 
                     # 2. 检查是否有未完成的断点临时文件
                     existing_bytes = 0
@@ -624,7 +599,8 @@ class DownloadManager:
                         return
 
                     if attempt < max_retries:
-                        if "版权保护" in str(inner_e):
+                        err_str = str(inner_e)
+                        if any(k in err_str for k in ["版权", "需红果", "需账号", "保护", "10秒试看"]):
                             raise inner_e
                         task.error_msg = f"网络抖动重试({attempt}/{max_retries})..."
                         self._notify_update(task)

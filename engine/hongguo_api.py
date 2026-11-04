@@ -111,7 +111,7 @@ def register_playback_device(force: bool = False) -> Dict[str, str]:
         resp_j = r.json()
         device_id = str(resp_j.get('device_id_str') or resp_j.get('device_id') or '')
         install_id = str(resp_j.get('install_id_str') or resp_j.get('install_id') or '')
-        if device_id and install_id:
+        if device_id and device_id != "0" and install_id and install_id != "0":
             _PLAYBACK_DEVICE = {'device_id': device_id, 'iid': install_id, 'cdid': cdid}
             try:
                 save_json_config("app_device.json", _PLAYBACK_DEVICE)
