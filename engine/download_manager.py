@@ -43,6 +43,7 @@ class DownloadTask:
         self.task_id = task_id
         self.series_id = series_id
         self.series_title = series_title
+        self.title = series_title
         self.ep_index = ep_index
         self.vid = vid
         self.save_path = save_path
@@ -56,6 +57,14 @@ class DownloadTask:
         self.progress = 0.0 # 0.0 ~ 1.0
         self.error_msg = ""
         self.cancel_requested = False
+
+    @property
+    def title(self) -> str:
+        return self.series_title
+
+    @title.setter
+    def title(self, value: str):
+        self.series_title = value
 
     def to_dict(self) -> Dict:
         return {
@@ -441,7 +450,7 @@ class DownloadManager:
                             if task.ep_index > 5 and not has_account:
                                 raise RuntimeError("第6集起为官方保护剧集，需红果账号授权。请点击右上角【官方授权】绑定后重试！")
                             else:
-                                raise RuntimeError(f"《{task.title}》第 {task.ep_index} 集拉取失败（官方接口繁忙，可点击【🔄 重试】）")
+                                raise RuntimeError(f"《{task.series_title}》第 {task.ep_index} 集拉取受阻（官方授权已过期或接口繁忙，请点击右上角【官方授权】重新同步账号）")
 
                     # 2. 检查是否有未完成的断点临时文件
                     existing_bytes = 0

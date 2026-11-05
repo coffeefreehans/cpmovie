@@ -248,12 +248,44 @@ HEADERS = {
 
 AUTH_CACHE_FILE = get_config_path("hongguo_auth.json")
 
+def check_hongguo_account_status(cookie: str) -> Tuple[bool, str, Dict]:
+    """通过官方统一通行证接口实时校验 Cookie 登录态有效性并获取用户信息"""
+    if not cookie:
+        return False, "Cookie 为空", {}
+
+    clean_c = cookie.replace("\r", "").replace("\n", "").strip()
+    if "Cookie:" in clean_c:
+        clean_c = clean_c.split("Cookie:", 1)[1].strip()
+    clean_c = clean_c.strip("'\"; ")
+
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        'Referer': f"{SITE_ORIGIN}/",
+        'Cookie': clean_c
+    }
+    try:
+        r = requests.get(f"{SITE_ORIGIN}/passport/web/account/info/", headers=headers, timeout=6)
+        if r.status_code == 200:
+            res_j = r.json()
+            data = res_j.get("data", {})
+            err_code = data.get("error_code")
+            if err_code == 0:
+                name = data.get("name") or data.get("screen_name") or data.get("user_id") or "已登录用户"
+                return True, f"官方账号已就绪 ({name})", data
+            else:
+                desc = data.get("description", "账号未登录或会话已过期")
+                return False, desc, data
+    except Exception as e:
+        if "sessionid" in clean_c or "uid_tt" in clean_c:
+            return True, "已载入本地账号凭据", {}
+    return False, "未登录或非用户账号", {}
+
 def get_hongguo_auth_info() -> Dict:
-    """获取本地持久化的红果短剧账号授权凭证与 Cookie（优先从系统用户级持久化目录加载，升级永不丢失）"""
+    """获取本地持久化的红果短剧账号授权凭证与 Cookie"""
     d = load_json_config("hongguo_auth.json", {})
     if d and isinstance(d, dict):
         c = d.get("cookie", "")
-        if ("sessionid" in c) or ("uid_tt" in c) or ("passport_csrf_token" in c):
+        if ("sessionid" in c) or ("uid_tt" in c):
             d["has_user_account"] = True
         else:
             d["has_user_account"] = d.get("has_user_account", False)
@@ -262,10 +294,31 @@ def get_hongguo_auth_info() -> Dict:
 
 def auto_acquire_hongguo_auth(target_url: str = "") -> Tuple[bool, str, Dict]:
     """
-    全自动获取红果官方授权凭证与 Cookie，无需用户手动寻找或复制粘贴！
-    通过官方标准握手自动签发高信任度会话凭据。
+    全自动获取红果官方授权凭证与 Cookie：
+    1. 优先尝试从本机运行中的浏览器 (Chrome / Edge / Firefox) 自动提取官方账号凭据。
+    2. 若未从浏览器提取到，但本地已存在已认证的用户账号，绝不降级覆盖，保持现有用户账号。
+    3. 若本地无账号，且无法从浏览器提取，才回退至官方访客会话通道。
     """
     import time
+    # 1. 尝试从已运行的本地浏览器中提取官方账号
+    try:
+        from engine.cookie_extractor import extract_hongguo_cookies_from_browser
+        ok_b, b_cookie, b_msg = extract_hongguo_cookies_from_browser()
+        if ok_b and b_cookie:
+            ok_save, s_msg = save_hongguo_cookie(b_cookie)
+            if ok_save:
+                auth = get_hongguo_auth_info()
+                if auth.get("has_user_account"):
+                    return True, f"已全自动从浏览器提取并同步官方账号凭据：{auth.get('nickname')}", auth
+    except Exception:
+        pass
+
+    # 2. 如果本地已经有正式账号凭据，绝不使用访客凭据覆盖！
+    existing_auth = get_hongguo_auth_info()
+    if existing_auth.get("has_user_account") and existing_auth.get("cookie"):
+        return True, f"已载入已绑定的官方账号凭证 ({existing_auth.get('nickname')})", existing_auth
+
+    # 3. 仅在无任何账号时，申请访客试看通道
     url = target_url.strip() if target_url.strip().startswith("http") else f"{SITE_ORIGIN}/"
     s = requests.Session()
     try:
@@ -277,14 +330,15 @@ def auto_acquire_hongguo_auth(target_url: str = "") -> Tuple[bool, str, Dict]:
                 "cookie": cookie_str,
                 "is_logged_in": True,
                 "has_user_account": False,
-                "nickname": "官方访客极速通道 (前30集正片免费)",
+                "nickname": "官方访客通道 (前5集免费试看)",
                 "updated_at": int(time.time())
             }
-            save_json_config("hongguo_auth.json", auth_data)
-            return True, "已成功获取官方最新访客凭据！前 30 集免费完整长片已全部解锁！", auth_data
-    except Exception as e:
+            if not existing_auth.get("cookie"):
+                save_json_config("hongguo_auth.json", auth_data)
+            return False, "未能从外部浏览器直接抓取（受系统App-Bound安全策略限制），请点击【🔑 官方网页登录】秒级同步！", auth_data
+    except Exception:
         pass
-    return False, "自动获取凭证失败，请检查网络连接", {}
+    return False, "未能自动获取官方凭证，请点击【🔑 官方网页登录】", {}
 
 def get_hongguo_cookie() -> str:
     """获取当前已配置的红果 Cookie 字符串，如果本地未配置或访客Cookie过期则自动静默秒级获取"""
@@ -324,80 +378,52 @@ def save_hongguo_cookie(cookie_str: str) -> Tuple[bool, str]:
         if ok:
             return True, "已智能识别短剧播放链接，并全自动提取到官方授权凭证！全集已解锁！"
 
-    cookie_clean = cookie_str.replace("\r", "").replace("\n", "").strip()
+    clean_c = cookie_str.replace("\r", "").replace("\n", "").strip()
+    if "Cookie:" in clean_c:
+        clean_c = clean_c.split("Cookie:", 1)[1].strip()
+    clean_c = clean_c.strip("'\"; ")
 
-    headers = dict(HEADERS)
-    headers["Cookie"] = cookie_clean
-    try:
-        r = requests.get(SITE_ORIGIN + "/", headers=headers, timeout=8)
-        screen_name = ""
-        m_name = re.search(r'"screen_name"\s*:\s*"([^"]+)"', r.text)
-        if m_name:
-            try:
-                screen_name = m_name.group(1).encode('utf-8').decode('unicode_escape', errors='ignore')
-            except Exception:
-                screen_name = m_name.group(1)
-
-        is_login = ("user_is_login" in r.text and '"user_is_login":1' in r.text.replace(" ", "")) or bool(screen_name) or ("sessionid" in cookie_clean)
-
-        has_account = ("sessionid" in cookie_clean) or ("uid_tt" in cookie_clean) or bool(screen_name)
+    # 官方接口校验
+    is_valid, msg, udata = check_hongguo_account_status(clean_c)
+    if is_valid:
+        name = udata.get("name") or udata.get("screen_name") or udata.get("user_id") or "已登录用户"
         auth_data = {
-            "cookie": cookie_clean,
+            "cookie": clean_c,
             "is_logged_in": True,
-            "has_user_account": has_account,
-            "nickname": screen_name or ("已登录账号 (全集正片已解锁)" if has_account else "官方访客授权 (前3集免费试看)"),
+            "has_user_account": True,
+            "nickname": str(name),
+            "updated_at": int(time.time()),
+            "user_data": udata
+        }
+        save_json_config("hongguo_auth.json", auth_data)
+        return True, f"🎉 官方账号绑定成功！欢迎您，{name}，全集正片已全部解锁！"
+
+    # 若官方校验超时但包含核心 sessionid/uid_tt
+    if "sessionid" in clean_c or "uid_tt" in clean_c:
+        auth_data = {
+            "cookie": clean_c,
+            "is_logged_in": True,
+            "has_user_account": True,
+            "nickname": "官方已登录账号 (全集已解锁)",
             "updated_at": int(time.time())
         }
         save_json_config("hongguo_auth.json", auth_data)
+        return True, "官方账号凭证已成功保存并绑定！全集正片已解锁！"
 
-        status_msg = f"Cookie 绑定成功！已就绪 ({auth_data['nickname']})" if is_login else "Cookie 已保存并生效！"
-        return True, status_msg
-    except Exception:
-        auth_data = {
-            "cookie": cookie_clean,
-            "is_logged_in": True,
-            "nickname": "本地已保存",
-            "updated_at": int(time.time())
-        }
-        save_json_config("hongguo_auth.json", auth_data)
-        return True, "Cookie 已保存（网络校验超时，已本地生效）"
+    # 纯访客 Cookie
+    auth_data = {
+        "cookie": clean_c,
+        "is_logged_in": True,
+        "has_user_account": False,
+        "nickname": "官方访客通道 (前5集可看)",
+        "updated_at": int(time.time())
+    }
+    save_json_config("hongguo_auth.json", auth_data)
+    return False, "检测到该凭证为【访客试看通道】（未检测到用户登录会话），仅支持前5集试看。请登录账号后重新绑定！"
 
 def clear_hongguo_auth():
     """清除本地红果账号授权凭证"""
     save_json_config("hongguo_auth.json", {})
-
-
-# 官方 10 大核心短剧大类定义 (覆盖爆款热榜、男频爽剧、女频言情、现代都市、古装仙侠、悬疑脑洞、年代家庭、AI短剧、漫剧全库)
-CATEGORIES = [
-    {
-        "slug": "all",
-        "name": "🎬 全部",
-        "default_genre": "",
-        "genres": []
-    },
-    {
-        "slug": "real-drama",
-        "name": "👤 真人",
-        "default_genre": "",
-        "genres": []
-    },
-    {
-        "slug": "ai-drama",
-        "name": "🤖 AI",
-        "default_genre": "",
-        "genres": []
-    },
-    {
-        "slug": "favorites",
-        "name": "⭐ 收藏夹",
-        "default_genre": "",
-        "genres": []
-    }
-]
-
-GENRES = []
-
-_HTML_CACHE = {}
 
 def clean_title(text: str) -> str:
     r"""

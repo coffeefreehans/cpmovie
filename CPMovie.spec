@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('D:/wiki-projects/cpmovie/assets', 'assets'), ('D:/wiki-projects/cpmovie/engine', 'engine'), ('D:/wiki-projects/cpmovie/bin', 'bin')]
+datas = [('d:/Projects/wiki-projects/projects/cpmovie/assets', 'assets'), ('d:/Projects/wiki-projects/projects/cpmovie/engine', 'engine'), ('d:/Projects/wiki-projects/projects/cpmovie/bin', 'bin')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('customtkinter')
@@ -15,6 +15,8 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('Crypto')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('cryptography')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+tmp_ret = collect_all('webview')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
@@ -49,7 +51,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:/wiki-projects/cpmovie/assets/app.ico'],
+    icon=['d:/Projects/wiki-projects/projects/cpmovie/assets/app.ico'],
 )
 coll = COLLECT(
     exe,

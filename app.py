@@ -1,5 +1,10 @@
 import os
 import sys
+if '--login-webview' in sys.argv:
+    from engine.login_webview import run_login_webview
+    run_login_webview()
+    sys.exit(0)
+
 import time
 import webbrowser
 from datetime import datetime, timedelta
@@ -2760,35 +2765,36 @@ class CPMovieApp(ctk.CTk):
             self.btn_hongguo_auth_dl.configure(text=txt, fg_color=col, hover_color=hov)
 
     def _show_hongguo_auth_dialog(self):
-        """弹出红果短剧官方高速通道管理中心 (全自动授权，开箱即用)"""
+        """弹出红果短剧官方高速通道管理中心 (支持内置网页自动登录同步、剪贴板一键读取、本地浏览器自动提取)"""
         from engine.hongguo_api import get_hongguo_auth_info, auto_acquire_hongguo_auth, save_hongguo_cookie, clear_hongguo_auth
         import webbrowser
+        import subprocess
 
         diag = ctk.CTkToplevel(self)
-        diag.title("⚡ 官方短剧授权与通道管理中心")
-        diag.geometry("640x460")
+        diag.title("⚡ 官方短剧授权与账号管理中心")
+        diag.geometry("660x490")
         diag.resizable(False, False)
         diag.transient(self)
         diag.grab_set()
 
         diag.update_idletasks()
-        x = self.winfo_x() + (self.winfo_width() - 640) // 2
-        y = self.winfo_y() + (self.winfo_height() - 460) // 2
+        x = self.winfo_x() + (self.winfo_width() - 660) // 2
+        y = self.winfo_y() + (self.winfo_height() - 490) // 2
         diag.geometry(f"+{x}+{y}")
 
         hdr = ctk.CTkFrame(diag, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        hdr.pack(fill="x", padx=16, pady=(14, 8))
+        hdr.pack(fill="x", padx=16, pady=(12, 8))
 
         ctk.CTkLabel(
-            hdr, text="⚡ 官方短剧正片高速下载通道",
+            hdr, text="⚡ 官方短剧全集高清正片授权中心",
             font=ctk.CTkFont(family=FONT_FAMILY, size=15, weight="bold"),
             text_color="#38bdf8"
         ).pack(anchor="w", padx=14, pady=(10, 3))
 
-        guide_desc = """【全自动授权运行机制】\n本系统已实现 100% 全自动官方会话握手、自动鉴权与长效自愈保活！\n软件在启动及下载过程中会自动获取并持续刷新最新官方凭证，无需任何手动配置，开箱即用。"""
+        guide_desc = "【账号绑定说明】点击【🔑 官方网页登录】，在弹出窗口中登录您的红果账号，系统将全自动捕获凭据并永久绑定！全集1080P超清正片立即解锁！"
         ctk.CTkLabel(
             hdr, text=guide_desc, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color="#a1a1aa", justify="left"
+            text_color="#a1a1aa", justify="left", wraplength=600
         ).pack(anchor="w", padx=14, pady=(0, 10))
 
         auth = get_hongguo_auth_info()
@@ -2797,74 +2803,165 @@ class CPMovieApp(ctk.CTk):
         sc_inner = ctk.CTkFrame(status_card, fg_color="transparent")
         sc_inner.pack(fill="x", padx=12, pady=7)
 
-        st_text = f"当前状态: 官方账号已就绪 ({auth.get('nickname')})" if auth.get("has_user_account") else "当前状态: 官方高速正片通道已激活 (全自动免配置·长效自愈)"
+        has_acc = auth.get("has_user_account", False)
+        st_text = f"当前状态: 官方账号已就绪 ({auth.get('nickname')})" if has_acc else "当前状态: 访客试看通道 (仅支持前5集试看，请绑定账号解锁全集)"
+        st_col = "#10b981" if has_acc else "#f59e0b"
 
         lbl_status_icon = ctk.CTkLabel(
             sc_inner, text="●",
             font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
-            text_color="#10b981"
+            text_color=st_col
         )
         lbl_status_icon.pack(side="left", padx=(0, 6))
 
         lbl_status_txt = ctk.CTkLabel(
             sc_inner, text=st_text,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color="#10b981"
+            text_color=st_col
         )
         lbl_status_txt.pack(side="left")
 
         act_row = ctk.CTkFrame(diag, fg_color="transparent")
-        act_row.pack(fill="x", padx=16, pady=(0, 6))
+        act_row.pack(fill="x", padx=16, pady=(0, 8))
+
+        def _open_builtin_login():
+            btn_builtin.configure(state="disabled", text="⏳ 登录窗口已启动...")
+            lbl_status_txt.configure(text="官方登录窗口已启动，请在弹出的窗口中登录，系统将全自动同步账号...", text_color="#38bdf8")
+            lbl_status_icon.configure(text="●", text_color="#38bdf8")
+
+            # 启动登录窗口子进程 (兼容源码运行与打包 EXE 运行)
+            if getattr(sys, 'frozen', False):
+                cmd = [sys.executable, "--login-webview"]
+            else:
+                cmd = [sys.executable, os.path.abspath(__file__), "--login-webview"]
+            subprocess.Popen(cmd)
+
+            # 轮询检测是否保存成功
+            def _check_login_success():
+                if not diag.winfo_exists():
+                    return
+                auth_now = get_hongguo_auth_info()
+                if auth_now.get("has_user_account") and auth_now.get("cookie"):
+                    txt_cookie.delete("1.0", "end")
+                    txt_cookie.insert("1.0", auth_now["cookie"])
+                    self._refresh_hongguo_auth_ui()
+                    lbl_status_icon.configure(text="●", text_color="#10b981")
+                    lbl_status_txt.configure(text=f"当前状态: 官方账号已就绪 ({auth_now.get('nickname')})", text_color="#10b981")
+                    self.show_toast(f"🎉 登录成功！已自动同步官方账号：{auth_now.get('nickname')}，全集正片已全部解锁！")
+                    btn_builtin.configure(state="normal", text="🔑 官方网页登录 (推荐·全自动抓取账号)")
+                    stats = self.download_mgr.get_stats()
+                    if stats.get("failed", 0) > 0:
+                        self.download_mgr.retry_failed()
+                    diag.destroy()
+                else:
+                    diag.after(1000, _check_login_success)
+
+            diag.after(1000, _check_login_success)
 
         def _instant_auto_acquire():
-            btn_instant.configure(state="disabled", text="⏳ 正在全自动刷新官方授权...")
-            lbl_status_txt.configure(text="正在全自动刷新最新官方授权凭证...", text_color="#38bdf8")
+            btn_instant.configure(state="disabled", text="⏳ 正在检测浏览器...")
+            lbl_status_txt.configure(text="正在检测本地浏览器已登录的官方账号...", text_color="#38bdf8")
 
             def _req_thread():
                 ok, msg, info = auto_acquire_hongguo_auth()
-                if ok:
+                if ok and info.get("has_user_account"):
                     cookie_val = info.get("cookie", "")
                     self.safe_after(lambda: [
+                        btn_instant.configure(state="normal", text="⚡ 从已运行浏览器抓取"),
                         txt_cookie.delete("1.0", "end"),
                         txt_cookie.insert("1.0", cookie_val),
                         self._refresh_hongguo_auth_ui(),
-                        lbl_status_txt.configure(text="当前状态: 官方授权已全自动刷新就绪", text_color="#10b981"),
-                        self.show_toast("✅ 官方最新正片授权已全自动刷新就绪！"),
+                        lbl_status_icon.configure(text="●", text_color="#10b981"),
+                        lbl_status_txt.configure(text=f"当前状态: 官方账号已就绪 ({info.get('nickname')})", text_color="#10b981"),
+                        self.show_toast("✅ 成功从本地浏览器提取并绑定官方登录账号！"),
                         diag.destroy(),
                         self.download_mgr.retry_failed()
                     ])
                 else:
                     self.safe_after(lambda: [
-                        btn_instant.configure(state="normal", text="⚡ 一键全自动获取/刷新官方授权"),
-                        lbl_status_txt.configure(text="自动获取凭证超时，请检查网络", text_color="#ef4444")
+                        btn_instant.configure(state="normal", text="⚡ 从已运行浏览器抓取"),
+                        lbl_status_txt.configure(text="未在浏览器中检测到已登录账号，请点击【官方网页登录】", text_color="#f59e0b"),
+                        self.show_toast("⚠️ 未在浏览器中检测到已登录账号，请点击【官方网页登录】一秒自动同步！")
                     ])
 
             import threading
             threading.Thread(target=_req_thread, daemon=True).start()
 
-        def _open_in_browser():
+        def _read_from_clipboard():
+            try:
+                cb = diag.clipboard_get().strip()
+                if cb:
+                    txt_cookie.delete("1.0", "end")
+                    txt_cookie.insert("1.0", cb)
+                    ok, msg = save_hongguo_cookie(cb)
+                    self._refresh_hongguo_auth_ui()
+                    if ok:
+                        lbl_status_icon.configure(text="●", text_color="#10b981")
+                        lbl_status_txt.configure(text="✅ 已从剪贴板成功读取并绑定账号凭证！", text_color="#10b981")
+                        self.show_toast("✅ 已从剪贴板成功读取并绑定账号凭据！全集正片已解锁！")
+                        diag.destroy()
+                        if self.download_mgr.get_stats().get("failed", 0) > 0:
+                            self.download_mgr.retry_failed()
+                    else:
+                        messagebox.showwarning("剪贴板内容提示", msg)
+                else:
+                    messagebox.showinfo("提示", "当前剪贴板为空，请先在浏览器复制 Cookie")
+            except Exception as e:
+                messagebox.showerror("读取错误", f"无法读取剪贴板: {e}")
+
+        def _open_browser_for_cookie():
+            try:
+                diag.clipboard_clear()
+                diag.clipboard_append("copy(document.cookie)")
+            except Exception:
+                pass
             webbrowser.open("https://hongguoduanju.com/")
+            messagebox.showinfo(
+                "浏览器登录与复制指引",
+                "已在您的默认浏览器中打开红果短剧官网！\n\n"
+                "【极速绑定步骤】\n"
+                "1. 在浏览器完成红果账号登录；\n"
+                "2. 按 F12 打开开发者控制台（Console），直接按 Ctrl+V 粘贴（已自动为您准备好 copy(document.cookie)）并回车；\n"
+                "3. 回到本软件点击【📋 从剪贴板一键读取】，秒级完成全集解锁！"
+            )
+
+        btn_builtin = ctk.CTkButton(
+            act_row, text="🔑 官方网页登录 (推荐·秒级同步)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#0284c7", hover_color="#0369a1", height=32,
+            command=_open_builtin_login
+        )
+        btn_builtin.pack(side="left", padx=(0, 5))
+
+        btn_clip = ctk.CTkButton(
+            act_row, text="📋 从剪贴板一键读取",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#4f46e5", hover_color="#4338ca", height=32,
+            command=_read_from_clipboard
+        )
+        btn_clip.pack(side="left", padx=(0, 5))
+
+        btn_browser = ctk.CTkButton(
+            act_row, text="🌐 打开浏览器登录",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#334155", hover_color="#475569", height=32,
+            command=_open_browser_for_cookie
+        )
+        btn_browser.pack(side="left", padx=(0, 5))
 
         btn_instant = ctk.CTkButton(
-            act_row, text="⚡ 一键全自动获取/刷新官方授权 (秒级直通)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            act_row, text="⚡ 尝试从浏览器抓取",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#059669", hover_color="#047857", height=32,
             command=_instant_auto_acquire
         )
-        btn_instant.pack(side="left", padx=(0, 8))
-
-        ctk.CTkButton(
-            act_row, text="🌐 浏览器打开官网 (可选绑定账号)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#1e293b", hover_color="#334155", height=32,
-            command=_open_in_browser
-        ).pack(side="left")
+        btn_instant.pack(side="left")
 
         body_frame = ctk.CTkFrame(diag, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         body_frame.pack(fill="both", expand=True, padx=16, pady=(0, 10))
 
         lbl_hint = ctk.CTkLabel(
-            body_frame, text="🔧 个人账号授权 (全自动模式下无需手动填写，仅用于高级账号绑定):",
+            body_frame, text="🔧 账号 Cookie 详情 (已通过上述方式自动填入，亦可手动修改):",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             text_color="#a1a1aa"
         )
@@ -2897,7 +2994,7 @@ class CPMovieApp(ctk.CTk):
             self._refresh_hongguo_auth_ui()
             txt_cookie.delete("1.0", "end")
             lbl_status_icon.configure(text="○", text_color="#94a3b8")
-            lbl_status_txt.configure(text="当前状态: 全自动高速通道就绪 (随时一键自动获取最新凭证)", text_color="#10b981")
+            lbl_status_txt.configure(text="当前状态: 已清除账号，已进入访客模式", text_color="#f59e0b")
             messagebox.showinfo("已清除", "已清空红果短剧账号授权凭据。")
 
         ctk.CTkButton(
@@ -3148,10 +3245,9 @@ class CPMovieApp(ctk.CTk):
                 results = list(executor.map(MediaInfo.get_video_info, files))
             total_sec = sum(info.get("duration", 0.0) for info in results if isinstance(info, dict))
             dur_str = MediaInfo.format_duration(total_sec)
-            self.after(0, lambda: self.lbl_stats.configure(text=f"已载入: {len(files)} 集 | 总时长: {dur_str}"))
-        except Exception as e:
-            logger.error(f"分析视频总时长失败: {e}")
-            self.after(0, lambda: self.lbl_stats.configure(text=f"已载入: {len(self.video_list)} 集 | 分析完成"))
+            self.safe_after(lambda: self.lbl_stats.configure(text=f"已载入: {len(files)} 集 | 总时长: {dur_str}"))
+        except Exception:
+            self.safe_after(lambda: self.lbl_stats.configure(text=f"已载入: {len(self.video_list)} 集 | 分析完成"))
 
     def _on_change_merge_mode(self, val: str):
         if "极速无损" in val:
