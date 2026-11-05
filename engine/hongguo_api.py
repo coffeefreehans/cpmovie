@@ -425,6 +425,39 @@ def clear_hongguo_auth():
     """清除本地红果账号授权凭证"""
     save_json_config("hongguo_auth.json", {})
 
+# 官方 10 大核心短剧大类定义 (覆盖爆款热榜、男频爽剧、女频言情、现代都市、古装仙侠、悬疑脑洞、年代家庭、AI短剧、漫剧全库)
+CATEGORIES = [
+    {
+        "slug": "all",
+        "name": "🎬 全部",
+        "default_genre": "",
+        "genres": []
+    },
+    {
+        "slug": "real-drama",
+        "name": "👤 真人",
+        "default_genre": "",
+        "genres": []
+    },
+    {
+        "slug": "ai-drama",
+        "name": "🤖 AI",
+        "default_genre": "",
+        "genres": []
+    },
+    {
+        "slug": "favorites",
+        "name": "⭐ 收藏夹",
+        "default_genre": "",
+        "genres": []
+    }
+]
+
+GENRES = []
+
+_HTML_CACHE = {}
+
+
 def clean_title(text: str) -> str:
     r"""
     清洗短剧名称：
