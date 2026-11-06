@@ -2,10 +2,11 @@ import os
 import sys
 import subprocess
 import zipfile
+import shutil
 
 def create_readme(dist_dir):
     readme_content = """============================================================
-CPMovie Studio - 短剧出海下载与长片工坊 v2.0
+CPMovie Studio - 短剧出海下载与长片工坊 v2.1
 ============================================================
 
 【运行说明】
@@ -58,32 +59,22 @@ def build():
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
-        "--noconsole",
-        "--onedir",
-        "--name", "CPMovie",
-        "--clean",
+        "CPMovie.spec",
         "--noconfirm",
-        "--icon", os.path.join(base_dir, "assets", "app.ico"),
-        "--add-data", f"{os.path.join(base_dir, 'assets')};assets",
-        "--collect-all", "customtkinter",
-        "--collect-all", "rembg",
-        "--collect-all", "onnxruntime",
-        "--collect-all", "yt_dlp",
-        "--collect-all", "Crypto",
-        "--collect-all", "cryptography",
-        "--add-data", f"{os.path.join(base_dir, 'engine')};engine",
-        "--add-data", f"{os.path.join(base_dir, 'bin')};bin",
-        "app.py"
+        "--clean"
     ]
     print("执行命令:", " ".join(cmd))
     res = subprocess.run(cmd)
     if res.returncode == 0:
         cpmovie_dir = os.path.join(base_dir, "dist", "CPMovie")
         create_readme(cpmovie_dir)
-        zip_path = os.path.join(base_dir, "dist", "CPMovie_v2.0_Windows_x64.zip")
-        zip_dist(cpmovie_dir, zip_path)
+        zip_path_v20 = os.path.join(base_dir, "dist", "CPMovie_v2.0_Windows_x64.zip")
+        zip_path_v21 = os.path.join(base_dir, "dist", "CPMovie_v2.1_Windows_x64.zip")
+        zip_dist(cpmovie_dir, zip_path_v21)
+        shutil.copyfile(zip_path_v21, zip_path_v20)
         print("\n[SUCCESS] 全部打包流程圆满完成！")
         print(f"  * 绿色运行目录: dist/CPMovie/CPMovie.exe")
+        print(f"  * 分发压缩包:   dist/CPMovie_v2.1_Windows_x64.zip")
         print(f"  * 分发压缩包:   dist/CPMovie_v2.0_Windows_x64.zip")
     else:
         print("\n[FAILED] 打包失败，请检查上方日志。")

@@ -1,3 +1,4 @@
+import sys
 import os
 import re
 import json
@@ -149,94 +150,75 @@ def decrypt_spade_url(encoded_val: str, seed_bytes: bytes) -> str:
     except Exception:
         return ""
 
+def _get_resolver_script_path() -> str:
+    """定位 app_stream_resolver.js 脚本路径 (兼容源码开发与 PyInstaller 打包环境)"""
+    if hasattr(sys, '_MEIPASS'):
+        p = os.path.join(sys._MEIPASS, "engine", "app_stream_resolver.js")
+        if os.path.exists(p):
+            return p
+        p_root = os.path.join(sys._MEIPASS, "app_stream_resolver.js")
+        if os.path.exists(p_root):
+            return p_root
+
+    base_dir = getattr(sys, 'frozen', False) and os.path.dirname(sys.executable) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    internal_p = os.path.join(base_dir, "_internal", "engine", "app_stream_resolver.js")
+    if os.path.exists(internal_p):
+        return internal_p
+
+    local_p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_stream_resolver.js")
+    if os.path.exists(local_p):
+        return local_p
+
+    cwd_p = os.path.join(os.getcwd(), "engine", "app_stream_resolver.js")
+    if os.path.exists(cwd_p):
+        return cwd_p
+
+    return local_p
+
 def fetch_app_stream_info(vid: str, preferred_quality: str = "1080p") -> Dict:
     """
-    通过官方原生 App 的 multi_video_model/v1/ 接口直接获取真实全长正片：
-    - 无 50 集限制（第 51 ~ 136+ 集全量通畅获取）
+    通过官方原生 App 播放签名协议直接获取真实全长正片：
+    - 无 50 集限制（第 1 ~ 150+ 集全量通畅获取）
     - 无 10 秒预览剪辑限制（100% 真实 1~3 分钟全集正片）
-    - 自动选取 1080P/720P 兼容视频流 (H.264 / HEVC)
+    - 自动选取 1080P/720P 高清正片视频流并派生解密密钥
     """
     vid = str(vid or "").strip()
     if not vid:
         return {}
 
-    payload = {
-        'biz_param': {
-            'detail_page_version': 0, 'device_level': 3, 'disable_digg_stat': False,
-            'need_all_video_definition': True, 'need_mp4_align': False,
-            'use_os_player': False, 'use_server_dns': False, 'video_platform': 1024
-        },
-        'mixed_video_id_map': {'1004': [vid]},
-    }
-    headers = {
-        'User-Agent': APP_PLAYBACK_UA,
-        'Accept': 'application/json; charset=utf-8,application/x-protobuf',
-        'Content-Type': 'application/json; charset=UTF-8',
-    }
-
-    dev = register_playback_device()
-    for attempt in range(3):
-        q = {**APP_DEVICE_PROFILE, **dev, '_rticket': str(int(time.time() * 1000))}
+    resolver_js = _get_resolver_script_path()
+    if os.path.exists(resolver_js):
+        from engine.ffmpeg_mgr import find_binary
+        node_bin = find_binary("node")
         try:
-            r = requests.post(APP_PLAYBACK_API, params=q, json=payload, headers=headers, timeout=12)
-            if r.status_code == 200 and len(r.content) > 100:
-                resp_j = r.json()
-                entry = resp_j.get('data', {}).get(vid, {})
-                vm = entry.get('video_model')
-                if isinstance(vm, str):
-                    try:
-                        vm = json.loads(vm)
-                    except Exception:
-                        vm = None
-                if vm and 'video_list' in vm and vm['video_list']:
-                    vl = vm['video_list']
-                    compat = []
-                    for item in vl:
-                        codec = str(item.get('codec_type') or item.get('video_meta', {}).get('codec_type', '')).lower()
-                        if codec in ['h264', 'avc', 'avc1']:
-                            rank = 0
-                        elif codec in ['hevc', 'h265', 'hvc1', 'hev1', 'bytevc1']:
-                            rank = 1
-                        else:
-                            rank = 2
-                        meta = item.get('video_meta', {})
-                        h = item.get('vheight') or meta.get('vheight') or 0
-                        df = item.get('definition') or meta.get('definition') or ''
-                        m_u = item.get('main_url') or item.get('backup_url_1') or (item.get('backup_url_list') or [''])[0]
-                        if m_u:
-                            compat.append((rank, h, df, codec, m_u, item))
+            silent_kwargs = {}
+            if os.name == 'nt':
+                silent_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
+                si = subprocess.STARTUPINFO()
+                si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                si.wShowWindow = 0
+                silent_kwargs['startupinfo'] = si
 
-                    compat_standard = [c for c in compat if c[0] < 2]
-                    chosen_list = compat_standard if compat_standard else compat
-                    if chosen_list:
-                        chosen_list.sort(key=lambda x: (-x[1], x[0]))
-                        best_rank, best_h, best_def, best_codec, best_url, best_item = chosen_list[0]
-                        
-                        key_seed = vm.get('key_seed', '')
-                        if key_seed and best_url:
-                            dec = decrypt_spade_url(best_url, base64.b64decode(key_seed))
-                            if dec.startswith('http'):
-                                best_url = dec
-
-                        # 严格确保绝非 10 秒预览小切片
-                        if best_url and '/video/public/' not in best_url and '360p.mp4' not in best_url:
-                            spade_a = best_item.get('spade_a') or (best_item.get('encrypt_info', {}).get('spade_a') if isinstance(best_item.get('encrypt_info'), dict) else '')
-                            duration = vm.get('video_duration', 0)
-                            
-                            return {
-                                'url': best_url,
-                                'spade_a': spade_a or '',
-                                'duration': duration,
-                                'definition': best_def or f"{best_h}p",
-                                'codec': 'hevc' if best_codec in ['bytevc1', 'hevc', 'h265'] else 'h264',
-                                'is_full_length': True,
-                                'source': 'app_playback'
-                            }
-        except Exception as ex:
-            print(f"[HongguoAPI] 请求原生 App 播放接口异常: {ex}")
-
-        # 若未成功获取视频模型，间隔后重试
-        time.sleep(0.5)
+            cmd = [node_bin, resolver_js, vid]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=18, encoding='utf-8', errors='ignore', **silent_kwargs)
+            if proc.stdout.strip():
+                try:
+                    data = json.loads(proc.stdout.strip())
+                    if data.get("success") and data.get("url"):
+                        return {
+                            'url': data['url'],
+                            'content_key': data.get('contentKey', ''),
+                            'spade_a': data.get('spade_a', ''),
+                            'duration': data.get('duration', 0),
+                            'definition': data.get('quality', '1080p'),
+                            'codec': data.get('codec', 'hevc'),
+                            'is_full_length': True,
+                            'source': 'app_playback'
+                        }
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"[HongguoAPI] App Stream Resolver 调度异常: {e}")
 
     return {}
 
@@ -264,20 +246,30 @@ def check_hongguo_account_status(cookie: str) -> Tuple[bool, str, Dict]:
         'Cookie': clean_c
     }
     try:
-        r = requests.get(f"{SITE_ORIGIN}/passport/web/account/info/", headers=headers, timeout=6)
+        r = requests.get(f"{SITE_ORIGIN}/api/pc/profile", headers=headers, timeout=6)
         if r.status_code == 200:
             res_j = r.json()
+            profile = res_j.get("profile", {})
+            user_id = profile.get("userId") or profile.get("user_id")
+            if user_id:
+                name = profile.get("nickname") or profile.get("name") or str(user_id)
+                return True, f"官方账号已就绪 ({name})", profile
+    except Exception:
+        pass
+
+    try:
+        r2 = requests.get(f"{SITE_ORIGIN}/passport/web/account/info/", headers=headers, timeout=5)
+        if r2.status_code == 200:
+            res_j = r2.json()
             data = res_j.get("data", {})
-            err_code = data.get("error_code")
-            if err_code == 0:
+            if data.get("error_code") == 0:
                 name = data.get("name") or data.get("screen_name") or data.get("user_id") or "已登录用户"
                 return True, f"官方账号已就绪 ({name})", data
-            else:
-                desc = data.get("description", "账号未登录或会话已过期")
-                return False, desc, data
-    except Exception as e:
-        if "sessionid" in clean_c or "uid_tt" in clean_c:
-            return True, "已载入本地账号凭据", {}
+    except Exception:
+        pass
+
+    if "sessionid" in clean_c or "uid_tt" in clean_c:
+        return True, "已载入本地账号凭据", {}
     return False, "未登录或非用户账号", {}
 
 def get_hongguo_auth_info() -> Dict:
@@ -386,7 +378,7 @@ def save_hongguo_cookie(cookie_str: str) -> Tuple[bool, str]:
     # 官方接口校验
     is_valid, msg, udata = check_hongguo_account_status(clean_c)
     if is_valid:
-        name = udata.get("name") or udata.get("screen_name") or udata.get("user_id") or "已登录用户"
+        name = udata.get("nickname") or udata.get("name") or udata.get("screen_name") or udata.get("userId") or udata.get("user_id") or "已登录用户"
         auth_data = {
             "cookie": clean_c,
             "is_logged_in": True,

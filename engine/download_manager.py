@@ -50,6 +50,7 @@ class DownloadTask:
         
         self.url = ""
         self.spade_a = ""  # CENC DRM 加密标识
+        self.content_key = ""  # 派生的 16 字节 (32 hex) AES 解密密钥
         self.status = "waiting" # waiting, downloading, completed, failed, paused
         self.total_bytes = 0
         self.downloaded_bytes = 0
@@ -445,6 +446,7 @@ class DownloadManager:
                             if "/video/public/" not in cand_u and "360p.mp4" not in cand_u:
                                 task.url = cand_u
                                 task.spade_a = stream_info.get("spade_a", "")
+                                task.content_key = stream_info.get("content_key", "")
 
                         if not task.url:
                             if task.ep_index > 5 and not has_account:
@@ -558,12 +560,17 @@ class DownloadManager:
                                 pass
 
                         # 自动 CENC DRM 无损解密与 MP4 结构修复
-                        if task.spade_a:
+                        if getattr(task, 'content_key', '') or task.spade_a:
                             try:
                                 from engine.cenc_decryptor import derive_key, decrypt_mp4_file
-                                key = derive_key(task.spade_a)
-                                if key:
-                                    decrypt_mp4_file(tmp_path, task.save_path, key)
+                                k_hex = getattr(task, 'content_key', '').strip()
+                                if not k_hex and task.spade_a:
+                                    derived = derive_key(task.spade_a)
+                                    if derived:
+                                        k_hex = derived.hex()
+
+                                if k_hex:
+                                    decrypt_mp4_file(tmp_path, task.save_path, content_key_hex=k_hex)
                                     try:
                                         os.remove(tmp_path)
                                     except Exception:

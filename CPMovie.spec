@@ -1,7 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('d:/Projects/wiki-projects/projects/cpmovie/assets', 'assets'), ('d:/Projects/wiki-projects/projects/cpmovie/engine', 'engine'), ('d:/Projects/wiki-projects/projects/cpmovie/bin', 'bin')]
+datas = [
+    ('d:/Projects/wiki-projects/projects/cpmovie/assets', 'assets'),
+    ('d:/Projects/wiki-projects/projects/cpmovie/engine', 'engine'),
+    ('d:/Projects/wiki-projects/projects/cpmovie/engine/app_stream_resolver.js', 'engine'),
+    ('d:/Projects/wiki-projects/projects/cpmovie/bin', 'bin')
+]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('customtkinter')
