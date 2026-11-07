@@ -55,7 +55,10 @@ def build():
     os.chdir(base_dir)
 
     # 如果有正在运行的旧进程，先安全终止以避免 WinError 5 文件锁定
-    os.system("taskkill /f /im CPMovie.exe >nul 2>&1")
+    import time
+    os.system("taskkill /f /t /im CPMovie.exe >nul 2>&1")
+    os.system('powershell -Command "Get-Process CPMovie -ErrorAction SilentlyContinue | Stop-Process -Force" >nul 2>&1')
+    time.sleep(1)
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
