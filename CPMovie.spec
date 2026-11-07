@@ -2,10 +2,10 @@
 from PyInstaller.utils.hooks import collect_all
 
 datas = [
-    ('d:/Projects/wiki-projects/projects/cpmovie/assets', 'assets'),
-    ('d:/Projects/wiki-projects/projects/cpmovie/engine', 'engine'),
-    ('d:/Projects/wiki-projects/projects/cpmovie/engine/app_stream_resolver.js', 'engine'),
-    ('d:/Projects/wiki-projects/projects/cpmovie/bin', 'bin')
+    ('assets', 'assets'),
+    ('engine', 'engine'),
+    ('engine/app_stream_resolver.js', 'engine'),
+    ('bin', 'bin')
 ]
 binaries = []
 hiddenimports = []
@@ -56,7 +56,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['d:/Projects/wiki-projects/projects/cpmovie/assets/app.ico'],
+    icon=['assets/app.ico'],
 )
 coll = COLLECT(
     exe,
