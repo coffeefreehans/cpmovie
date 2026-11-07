@@ -1,3 +1,24 @@
+def sync_ctk_assets(dist_dir):
+    import customtkinter
+    ctk_src = os.path.join(os.path.dirname(customtkinter.__file__), "assets")
+    if os.path.exists(ctk_src):
+        targets = [
+            os.path.join(dist_dir, "_internal", "customtkinter", "assets"),
+            os.path.join(dist_dir, "customtkinter", "assets")
+        ]
+        for target in targets:
+            try:
+                os.makedirs(target, exist_ok=True)
+                for root, dirs, files in os.walk(ctk_src):
+                    rel = os.path.relpath(root, ctk_src)
+                    dest_folder = os.path.join(target, rel)
+                    os.makedirs(dest_folder, exist_ok=True)
+                    for f in files:
+                        shutil.copy2(os.path.join(root, f), os.path.join(dest_folder, f))
+                print(f"[OK] 已同步 CustomTkinter 主题资产到: {target}")
+            except Exception as e:
+                print(f"[WARN] 同步主题资产出现异常: {e}")
+
 import os
 import sys
 import subprocess
@@ -71,6 +92,7 @@ def build():
     if res.returncode == 0:
         cpmovie_dir = os.path.join(base_dir, "dist", "CPMovie")
         create_readme(cpmovie_dir)
+        sync_ctk_assets(cpmovie_dir)
         zip_path_v20 = os.path.join(base_dir, "dist", "CPMovie_v2.0_Windows_x64.zip")
         zip_path_v21 = os.path.join(base_dir, "dist", "CPMovie_v2.1_Windows_x64.zip")
         zip_dist(cpmovie_dir, zip_path_v21)

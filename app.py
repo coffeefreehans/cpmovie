@@ -35,6 +35,82 @@ from engine.hongguo_api import fetch_category_data, fetch_series_detail, CATEGOR
 from engine.download_manager import DownloadManager, DownloadTask
 from engine.config_store import load_json_config, save_json_config, get_user_data_dir, get_base_dir
 
+# 确保 CustomTkinter 主题加载鲁棒性 (避免 PyInstaller 环境下 theme json 路径丢失导致崩溃)
+def _patch_customtkinter_theme():
+    import json
+    from customtkinter.windows.widgets.theme import theme_manager
+
+    orig_load_theme = theme_manager.ThemeManager.load_theme
+
+    @classmethod
+    def robust_load_theme(cls, theme_name_or_path: str):
+        try:
+            return orig_load_theme(theme_name_or_path)
+        except Exception:
+            pass
+
+        # 候选搜索路径
+        candidates = []
+        if hasattr(sys, "_MEIPASS"):
+            candidates.append(os.path.join(sys._MEIPASS, "customtkinter", "assets", "themes"))
+            candidates.append(os.path.join(sys._MEIPASS, "_internal", "customtkinter", "assets", "themes"))
+        base_app_dir = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+        candidates.append(os.path.join(base_app_dir, "_internal", "customtkinter", "assets", "themes"))
+        candidates.append(os.path.join(base_app_dir, "customtkinter", "assets", "themes"))
+        try:
+            import customtkinter
+            candidates.append(os.path.join(os.path.dirname(customtkinter.__file__), "assets", "themes"))
+        except Exception:
+            pass
+
+        found_path = None
+        for folder in candidates:
+            p = os.path.join(folder, f"{theme_name_or_path}.json")
+            if os.path.isfile(p):
+                found_path = p
+                break
+
+        if found_path:
+            with open(found_path, "r", encoding="utf-8") as f:
+                cls.theme = json.load(f)
+        else:
+            # 内置完整蓝白主题兜底字典 (即使任何文件丢失也绝不闪退)
+            cls.theme = {
+                "CTk": {"fg_color": ["gray92", "gray14"]},
+                "CTkToplevel": {"fg_color": ["gray92", "gray14"]},
+                "CTkFrame": {"corner_radius": 6, "border_width": 0, "fg_color": ["gray86", "gray17"], "top_fg_color": ["gray81", "gray20"], "border_color": ["gray65", "gray28"]},
+                "CTkButton": {"corner_radius": 6, "border_width": 0, "fg_color": ["#3B8ED0", "#1F6AA5"], "hover_color": ["#36719F", "#144870"], "border_color": ["#3E454A", "#949A9F"], "text_color": ["#DCE4EE", "#DCE4EE"], "text_color_disabled": ["gray74", "gray60"]},
+                "CTkLabel": {"corner_radius": 0, "border_width": 0, "fg_color": "transparent", "border_color": ["#979DA2", "#565B5E"], "text_color": ["gray10", "#DCE4EE"]},
+                "CTkEntry": {"corner_radius": 6, "border_width": 2, "fg_color": ["#F9F9FA", "#343638"], "border_color": ["#979DA2", "#565B5E"], "text_color": ["gray10", "#DCE4EE"], "placeholder_text_color": ["gray52", "gray62"]},
+                "CTkCheckBox": {"corner_radius": 6, "border_width": 3, "fg_color": ["#3B8ED0", "#1F6AA5"], "border_color": ["#3E454A", "#949A9F"], "hover_color": ["#36719F", "#144870"], "checkmark_color": ["#DCE4EE", "gray90"], "text_color": ["gray10", "#DCE4EE"], "text_color_disabled": ["gray60", "gray45"]},
+                "CTkSwitch": {"corner_radius": 1000, "border_width": 3, "button_length": 0, "fg_color": ["#939BA2", "#4A4D50"], "progress_color": ["#3B8ED0", "#1F6AA5"], "button_color": ["gray36", "#D5D9DE"], "button_hover_color": ["gray20", "gray100"], "text_color": ["gray10", "#DCE4EE"], "text_color_disabled": ["gray60", "gray45"]},
+                "CTkRadioButton": {"corner_radius": 1000, "border_width_checked": 6, "border_width_unchecked": 3, "fg_color": ["#3B8ED0", "#1F6AA5"], "border_color": ["#3E454A", "#949A9F"], "hover_color": ["#36719F", "#144870"], "text_color": ["gray10", "#DCE4EE"], "text_color_disabled": ["gray60", "gray45"]},
+                "CTkProgressBar": {"corner_radius": 1000, "border_width": 0, "fg_color": ["#939BA2", "#4A4D50"], "progress_color": ["#3B8ED0", "#1F6AA5"], "border_color": ["gray", "gray"]},
+                "CTkSlider": {"corner_radius": 1000, "button_corner_radius": 1000, "border_width": 6, "button_length": 0, "fg_color": ["#939BA2", "#4A4D50"], "progress_color": ["gray40", "#AAB0B5"], "button_color": ["#3B8ED0", "#1F6AA5"], "button_hover_color": ["#36719F", "#144870"]},
+                "CTkOptionMenu": {"corner_radius": 6, "fg_color": ["#3B8ED0", "#1F6AA5"], "button_color": ["#36719F", "#144870"], "button_hover_color": ["#27577D", "#203A4F"], "text_color": ["#DCE4EE", "#DCE4EE"], "text_color_disabled": ["gray74", "gray60"]},
+                "CTkComboBox": {"corner_radius": 6, "border_width": 2, "fg_color": ["#F9F9FA", "#343638"], "border_color": ["#979DA2", "#565B5E"], "button_color": ["#979DA2", "#565B5E"], "button_hover_color": ["#6E7174", "#7A848D"], "text_color": ["gray10", "#DCE4EE"], "text_color_disabled": ["gray50", "gray45"]},
+                "CTkScrollbar": {"corner_radius": 1000, "border_spacing": 4, "fg_color": "transparent", "button_color": ["gray55", "gray41"], "button_hover_color": ["gray40", "gray53"]},
+                "CTkSegmentedButton": {"corner_radius": 6, "border_width": 2, "fg_color": ["#979DA2", "gray29"], "selected_color": ["#3B8ED0", "#1F6AA5"], "selected_hover_color": ["#36719F", "#144870"], "unselected_color": ["#979DA2", "gray29"], "unselected_hover_color": ["gray70", "gray41"], "text_color": ["#DCE4EE", "#DCE4EE"], "text_color_disabled": ["gray74", "gray60"]},
+                "CTkTextbox": {"corner_radius": 6, "border_width": 0, "fg_color": ["#F9F9FA", "#1D1E1E"], "border_color": ["#979DA2", "#565B5E"], "text_color": ["gray10", "#DCE4EE"], "scrollbar_button_color": ["gray55", "gray41"], "scrollbar_button_hover_color": ["gray40", "gray53"]},
+                "CTkScrollableFrame": {"label_fg_color": ["gray78", "gray23"]},
+                "DropdownMenu": {"fg_color": ["gray90", "gray20"], "hover_color": ["gray75", "gray28"], "text_color": ["gray10", "gray90"]},
+                "CTkFont": {"macOS": {"family": "SF Display", "size": 13, "weight": "normal"}, "Windows": {"family": "Roboto", "size": 13, "weight": "normal"}, "Linux": {"family": "Roboto", "size": 13, "weight": "normal"}}
+            }
+
+        cls._currently_loaded_theme = theme_name_or_path
+        for key in list(cls.theme.keys()):
+            if "macOS" in cls.theme[key]:
+                if sys.platform == "darwin":
+                    cls.theme[key] = cls.theme[key]["macOS"]
+                elif sys.platform.startswith("win"):
+                    cls.theme[key] = cls.theme[key]["Windows"]
+                else:
+                    cls.theme[key] = cls.theme[key]["Linux"]
+
+    theme_manager.ThemeManager.load_theme = robust_load_theme
+
+_patch_customtkinter_theme()
+
 # 现代化商业高质感浅色色彩体系 (Light Theme)
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("blue")

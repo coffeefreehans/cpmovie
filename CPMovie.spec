@@ -1,11 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
+import os, customtkinter
+ctk_assets = os.path.join(os.path.dirname(customtkinter.__file__), 'assets')
+
 datas = [
     ('assets', 'assets'),
     ('engine', 'engine'),
     ('engine/app_stream_resolver.js', 'engine'),
-    ('bin', 'bin')
+    ('bin', 'bin'),
+    (ctk_assets, 'customtkinter/assets'),
+    (ctk_assets, '_internal/customtkinter/assets')
 ]
 binaries = []
 hiddenimports = []
