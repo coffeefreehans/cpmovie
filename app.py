@@ -4412,28 +4412,28 @@ class CPMovieApp(ctk.CTk):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["seo"] = page
 
-        # 1. 顶部控制栏 (剧名参数与一键操作)
+        # 1. 顶部紧凑控制栏 (剧名参数与一键快捷动作)
         top_card = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         top_card.pack(fill="x", pady=(0, 10))
 
         t_row1 = ctk.CTkFrame(top_card, fg_color="transparent")
         t_row1.pack(fill="x", padx=16, pady=(12, 6))
 
-        ctk.CTkLabel(t_row1, text="短剧名称:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=240, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-        self.entry_seo_cn.insert(0, "王妈在顾家当保姆后全家只会搞笑了")
+        ctk.CTkLabel(t_row1, text="📺 选定短剧:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=220, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_seo_cn.insert(0, "首辅娇娘")
         self.entry_seo_cn.pack(side="left", padx=(6, 12))
 
         ctk.CTkLabel(t_row1, text="总集数:", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
         self.entry_seo_ep = ctk.CTkEntry(t_row1, width=65, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-        self.entry_seo_ep.insert(0, "86")
+        self.entry_seo_ep.insert(0, "69")
         self.entry_seo_ep.pack(side="left", padx=(6, 12))
 
-        ctk.CTkLabel(t_row1, text="核心爽点(选填):", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_seo_kw = ctk.CTkEntry(t_row1, height=32, placeholder_text="例: 爆笑整顿豪门, 逆袭")
+        ctk.CTkLabel(t_row1, text="核心看点(选填):", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_seo_kw = ctk.CTkEntry(t_row1, height=32, placeholder_text="例: 爆笑整顿豪门, 逆袭打脸, 甜宠逆袭")
         self.entry_seo_kw.pack(side="left", fill="x", expand=True, padx=(6, 0))
 
-        # 按钮行
+        # 按钮行：左侧主要生成与复制，右侧一键推送到发布中心
         t_row2 = ctk.CTkFrame(top_card, fg_color="transparent")
         t_row2.pack(fill="x", padx=16, pady=(4, 12))
 
@@ -4447,7 +4447,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkButton(
             t_row2, text="📋 复制全部资料包", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_copy_full_kit
         ).pack(side="left", padx=4)
@@ -4455,7 +4455,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkButton(
             t_row2, text="💾 导出资料包.txt", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_export_kit_txt
         ).pack(side="left", padx=4)
@@ -4463,7 +4463,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkButton(
             t_row2, text="🚀 携带资料前往发布中心", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color="#4f46e5", hover_color="#4338ca", text_color="#ffffff",
+            fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
             command=self._on_send_seo_to_publish
         ).pack(side="right")
 
@@ -4471,7 +4471,7 @@ class CPMovieApp(ctk.CTk):
         main_card = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         main_card.pack(fill="both", expand=True)
 
-        seo_nav = ctk.CTkFrame(main_card, fg_color="#f3f4f6", corner_radius=8, height=36)
+        seo_nav = ctk.CTkFrame(main_card, fg_color="#f3f4f6", corner_radius=8, height=38)
         seo_nav.pack(fill="x", padx=16, pady=(14, 10))
         seo_nav.pack_propagate(False)
 
@@ -4513,7 +4513,7 @@ class CPMovieApp(ctk.CTk):
                     )
 
         t1 = ctk.CTkButton(
-            seo_nav, text="🏷️ 推荐爆款标题", width=140, height=28, corner_radius=6,
+            seo_nav, text="🏷️ 推荐爆款标题", width=140, height=30, corner_radius=6,
             fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             command=lambda: _switch_seo_tab("titles")
@@ -4522,7 +4522,7 @@ class CPMovieApp(ctk.CTk):
         self._seo_tab_btns["titles"] = t1
 
         t2 = ctk.CTkButton(
-            seo_nav, text="📝 中英简介与标签", width=150, height=28, corner_radius=6,
+            seo_nav, text="📝 中英简介与标签", width=150, height=30, corner_radius=6,
             fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             command=lambda: _switch_seo_tab("descs")
@@ -4531,7 +4531,7 @@ class CPMovieApp(ctk.CTk):
         self._seo_tab_btns["descs"] = t2
 
         t3 = ctk.CTkButton(
-            seo_nav, text="🤖 AI 智能文案改写", width=150, height=28, corner_radius=6,
+            seo_nav, text="🤖 AI 智能文案改写", width=150, height=30, corner_radius=6,
             fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             command=lambda: _switch_seo_tab("ai")
@@ -4540,7 +4540,7 @@ class CPMovieApp(ctk.CTk):
         self._seo_tab_btns["ai"] = t3
 
         t4 = ctk.CTkButton(
-            seo_nav, text="📦 资料包全文预览", width=150, height=28, corner_radius=6,
+            seo_nav, text="📦 资料包全文预览", width=150, height=30, corner_radius=6,
             fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             command=lambda: _switch_seo_tab("raw")
@@ -4561,7 +4561,7 @@ class CPMovieApp(ctk.CTk):
 
         for i, (tag_name, tag_col) in enumerate(labels_type):
             card_t = ctk.CTkFrame(self._seo_tab_titles, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-            card_t.pack(fill="x", pady=4)
+            card_t.pack(fill="x", pady=5)
             ct_in = ctk.CTkFrame(card_t, fg_color="transparent")
             ct_in.pack(fill="x", padx=14, pady=8)
 
@@ -4569,9 +4569,9 @@ class CPMovieApp(ctk.CTk):
             eb = ctk.CTkEntry(ct_in, height=32, font=("Consolas", 11))
             eb.pack(side="left", fill="x", expand=True, padx=(4, 8))
             ctk.CTkButton(
-                ct_in, text="复制", width=65, height=32,
+                ct_in, text="📋 复制", width=70, height=32,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+                fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
                 border_width=1, border_color=COLOR_BORDER_STRONG,
                 command=lambda idx=i: self._copy_seo_title(idx)
             ).pack(side="left")
@@ -4591,8 +4591,8 @@ class CPMovieApp(ctk.CTk):
 
         h_cn = ctk.CTkFrame(card_cn, fg_color="transparent")
         h_cn.pack(fill="x", padx=12, pady=(10, 6))
-        ctk.CTkLabel(h_cn, text="🇨🇳 中文视频文案 (剧情梗概 + 规格)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        ctk.CTkButton(h_cn, text="复制中文", width=80, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_copy_cn_desc).pack(side="right")
+        ctk.CTkLabel(h_cn, text="🇨🇳 中文视频文案 (剧情梗概 + 选集)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        ctk.CTkButton(h_cn, text="📋 复制中文", width=85, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_copy_cn_desc).pack(side="right")
 
         self.txt_cn_desc = ctk.CTkTextbox(card_cn, font=("Microsoft YaHei UI", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.txt_cn_desc.pack(fill="both", expand=True, padx=12, pady=(0, 12))
@@ -4603,8 +4603,8 @@ class CPMovieApp(ctk.CTk):
 
         h_en = ctk.CTkFrame(card_en, fg_color="transparent")
         h_en.pack(fill="x", padx=12, pady=(10, 6))
-        ctk.CTkLabel(h_en, text="🇬🇧 英文出海文案 (Storyline & Disclaimer)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        ctk.CTkButton(h_en, text="复制英文", width=80, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_copy_en_desc).pack(side="right")
+        ctk.CTkLabel(h_en, text="🇬🇧 英文出海文案 (Storyline + Disclaimer)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        ctk.CTkButton(h_en, text="📋 复制英文", width=85, height=26, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_copy_en_desc).pack(side="right")
 
         self.txt_en_desc = ctk.CTkTextbox(card_en, font=("Consolas", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.txt_en_desc.pack(fill="both", expand=True, padx=12, pady=(0, 12))
@@ -4615,13 +4615,13 @@ class CPMovieApp(ctk.CTk):
         rt_in = ctk.CTkFrame(r_tag, fg_color="transparent")
         rt_in.pack(fill="x", padx=12, pady=10)
 
-        ctk.CTkLabel(rt_in, text="视频标签 (Tags):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(rt_in, text="🏷️ 视频标签 (Tags):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 8))
         self.entry_seo_tags = ctk.CTkEntry(rt_in, height=32, font=("Consolas", 10))
         self.entry_seo_tags.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ctk.CTkButton(
-            rt_in, text="📋 复制标签", width=90, height=32,
+            rt_in, text="📋 复制后台标签", width=105, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_copy_tags
         ).pack(side="left")
@@ -4637,7 +4637,7 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(ah_in, text="改写风格:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.combo_ai_style = ctk.CTkComboBox(
-            ah_in, width=180, height=30,
+            ah_in, width=190, height=30,
             values=["🔥 爆款悬念风 (出海高点击)", "😂 搞笑反转风 (快节奏解压)", "💔 虐恋情感风 (催泪共鸣)", "🌐 纯英文出海风 (Native English)", "⚡ 极简爽文风 (反转逆袭)"],
             font=ctk.CTkFont(family=FONT_FAMILY, size=11)
         )
@@ -4645,16 +4645,16 @@ class CPMovieApp(ctk.CTk):
         self.combo_ai_style.pack(side="left", padx=8)
 
         ctk.CTkButton(
-            ah_in, text="✨ 一键 AI 改写", width=110, height=30,
+            ah_in, text="✨ 一键 AI 改写", width=115, height=30,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_ai_rewrite_copy
         ).pack(side="left", padx=4)
 
         ctk.CTkButton(
-            ah_in, text="📋 复制改写文本", width=110, height=30,
+            ah_in, text="📋 复制改写文本", width=115, height=30,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_copy_ai_rewritten
         ).pack(side="right")
@@ -4666,14 +4666,13 @@ class CPMovieApp(ctk.CTk):
 
         ai_in_f = ctk.CTkFrame(ai_body, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         ai_in_f.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        ctk.CTkLabel(ai_in_f, text="原始文案 / 剧名梗概:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=12, pady=(10, 4))
+        ctk.CTkLabel(ai_in_f, text="输入文案素材 (可直接采用自动生成文案):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=12, pady=(10, 4))
         self.txt_ai_source = ctk.CTkTextbox(ai_in_f, font=ctk.CTkFont(family=FONT_FAMILY, size=10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.txt_ai_source.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-        self.txt_ai_source.insert("1.0", "保姆王妈意外进入豪门顾家，面对各种奇葩规矩与傲娇少爷，开启爆笑反向整顿职场模式...")
 
         ai_out_f = ctk.CTkFrame(ai_body, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         ai_out_f.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        ctk.CTkLabel(ai_out_f, text="AI 改写结果:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_SUCCESS).pack(anchor="w", padx=12, pady=(10, 4))
+        ctk.CTkLabel(ai_out_f, text="AI 改写输出结果 (符合 YouTube 算法高点击规则):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=12, pady=(10, 4))
         self.txt_ai_output = ctk.CTkTextbox(ai_out_f, font=ctk.CTkFont(family=FONT_FAMILY, size=10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.txt_ai_output.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
@@ -4853,6 +4852,12 @@ class CPMovieApp(ctk.CTk):
         self.clipboard_append(tags)
         self.show_toast("✅ 500字符后台标签已复制到剪贴板！")
 
+    def _on_copy_pub_tags(self):
+        tags = self.entry_pub_tags.get() if hasattr(self, "entry_pub_tags") else ""
+        self.clipboard_clear()
+        self.clipboard_append(tags)
+        self.show_toast("✅ 标签已复制到剪贴板！")
+
 
     # =========================================================================
     # 模块 5.5: 视频发布中心 (账号登录管理与预定日期定时发布)
@@ -4861,50 +4866,48 @@ class CPMovieApp(ctk.CTk):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["publish"] = page
 
-        scroll_card = ctk.CTkScrollableFrame(page, fg_color="transparent")
-        scroll_card.pack(fill="both", expand=True)
-
         # -------------------------------------------------------------
-        # 板块 1: 账号授权与状态
+        # 1. 顶栏：平台账号管理与授权状态
         # -------------------------------------------------------------
-        acc_frame = ctk.CTkFrame(scroll_card, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
+        acc_frame = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         acc_frame.pack(fill="x", pady=(0, 10))
 
         acc_in = ctk.CTkFrame(acc_frame, fg_color="transparent")
-        acc_in.pack(fill="x", padx=16, pady=12)
+        acc_in.pack(fill="x", padx=16, pady=10)
 
-        ctk.CTkLabel(acc_in, text="发布账号:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.combo_accounts = ctk.CTkComboBox(acc_in, width=220, height=32, values=["默认出海频道"], command=self._on_account_selected)
-        self.combo_accounts.pack(side="left", padx=8)
+        ctk.CTkLabel(acc_in, text="📺 发布账号:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 6))
+        self.combo_accounts = ctk.CTkComboBox(acc_in, width=210, height=32, values=["未绑定账号"], command=self._on_account_selected)
+        self.combo_accounts.pack(side="left", padx=(0, 10))
 
         self.lbl_acc_status = ctk.CTkLabel(
             acc_in, text="🟢 官方授权就绪",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color="#10b981"
+            text_color="#10b981", fg_color="#f0fdf4",
+            corner_radius=6, padx=8, pady=4
         )
-        self.lbl_acc_status.pack(side="left", padx=6)
+        self.lbl_acc_status.pack(side="left", padx=(0, 8))
 
         self.lbl_acc_subscribers = ctk.CTkLabel(
-            acc_in, text="订阅者: 128,500",
+            acc_in, text="订阅者: --",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             text_color=COLOR_TEXT_MUTED
         )
-        self.lbl_acc_subscribers.pack(side="left", padx=6)
+        self.lbl_acc_subscribers.pack(side="left")
 
         ctk.CTkButton(
-            acc_in, text="➕ 绑定新账号", width=110, height=32,
+            acc_in, text="➕ 绑定新账号", width=115, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_add_account_dialog
-        ).pack(side="right", padx=3)
+        ).pack(side="right", padx=(4, 0))
 
         ctk.CTkButton(
-            acc_in, text="🔄 刷新凭证", width=80, height=32,
+            acc_in, text="🔄 刷新凭证", width=85, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_refresh_account_token
-        ).pack(side="right", padx=3)
+        ).pack(side="right", padx=(4, 0))
 
         ctk.CTkButton(
             acc_in, text="🗑️ 退出", width=65, height=32,
@@ -4912,43 +4915,51 @@ class CPMovieApp(ctk.CTk):
             fg_color="#ffffff", hover_color="#fee2e2", text_color=COLOR_DANGER,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_delete_account
-        ).pack(side="right", padx=3)
+        ).pack(side="right")
 
         # -------------------------------------------------------------
-        # 板块 2: 发布资产配置与排期参数
+        # 2. 主体左右分栏布局 (左: 任务配置与参数 | 右: 实时排期任务看板)
         # -------------------------------------------------------------
-        pub_edit = ctk.CTkFrame(scroll_card, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        pub_edit.pack(fill="x", pady=(0, 10))
+        split_box = ctk.CTkFrame(page, fg_color="transparent")
+        split_box.pack(fill="both", expand=True)
 
-        pe_top = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        pe_top.pack(fill="x", padx=16, pady=(14, 8))
+        # 左栏：发布任务配置 (占比约 58%)
+        left_col = ctk.CTkFrame(split_box, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
+        left_col.pack(side="left", fill="both", expand=True, padx=(0, 10))
+
+        lc_scroll = ctk.CTkScrollableFrame(left_col, fg_color="transparent")
+        lc_scroll.pack(fill="both", expand=True, padx=14, pady=12)
+
+        # 左栏头部：标题与一键同步
+        lc_head = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        lc_head.pack(fill="x", pady=(0, 10))
 
         ctk.CTkLabel(
-            pe_top, text="发布资产与排期参数配置",
+            lc_head, text="发布任务与排期配置",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left")
 
         ctk.CTkButton(
-            pe_top, text="⚡ 一键载入全套上游资产 (长片+封面+双语文案)", height=30,
+            lc_head, text="⚡ 一键载入上游工坊资产 (长片+封面+文案)", height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
             command=self._on_auto_load_upstream_assets
         ).pack(side="right")
 
-        # 剧名 & 标题
-        r_tit = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        r_tit.pack(fill="x", padx=16, pady=4)
-        ctk.CTkLabel(r_tit, text="关联剧名:", width=90, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_pub_drama = ctk.CTkEntry(r_tit, width=180, height=32)
+        # 资产行 1: 关联短剧 & 标题
+        r_t = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        r_t.pack(fill="x", pady=4)
+        ctk.CTkLabel(r_t, text="关联短剧:", width=75, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_pub_drama = ctk.CTkEntry(r_t, width=150, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.entry_pub_drama.pack(side="left", padx=(0, 8))
 
-        ctk.CTkLabel(r_tit, text="发布标题:", width=70, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_pub_title = ctk.CTkEntry(r_tit, height=32)
-        self.entry_pub_title.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkLabel(r_t, text="发布标题:", width=70, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_pub_title = ctk.CTkEntry(r_t, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        self.entry_pub_title.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         self.btn_title_cycle = ctk.CTkButton(
-            r_tit, text="切换备选 ▾", width=90, height=32,
+            r_t, text="切换备选 ▾", width=85, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
             border_width=1, border_color=COLOR_BORDER_STRONG,
@@ -4956,130 +4967,140 @@ class CPMovieApp(ctk.CTk):
         )
         self.btn_title_cycle.pack(side="left")
 
-        # 视频路径
-        r_vid = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        r_vid.pack(fill="x", padx=16, pady=4)
-        ctk.CTkLabel(r_vid, text="长片视频:", width=90, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_pub_video = ctk.CTkEntry(r_vid, height=32, placeholder_text="请选择要发布的完整长片 .mp4 文件路径")
-        self.entry_pub_video.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_vid, text="📂 浏览视频", width=90, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_browse_pub_video).pack(side="left")
+        # 资产行 2: 待发布视频长片路径
+        r_v = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        r_v.pack(fill="x", pady=4)
+        ctk.CTkLabel(r_v, text="长片视频:", width=75, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_pub_video = ctk.CTkEntry(r_v, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="请选择要发布的完整长片 .mp4 文件路径")
+        self.entry_pub_video.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(r_v, text="📂 浏览视频", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_browse_pub_video).pack(side="left")
 
-        # 封面路径
-        r_cov = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        r_cov.pack(fill="x", padx=16, pady=4)
-        ctk.CTkLabel(r_cov, text="16:9 封面:", width=90, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_pub_cover = ctk.CTkEntry(r_cov, height=32, placeholder_text="请选择对应的 YouTube 爆款封面图片")
-        self.entry_pub_cover.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_cov, text="📂 浏览封面", width=90, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_browse_pub_cover).pack(side="left")
+        # 资产行 3: 爆款封面路径
+        r_c = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        r_c.pack(fill="x", pady=4)
+        ctk.CTkLabel(r_c, text="16:9 封面:", width=75, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_pub_cover = ctk.CTkEntry(r_c, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="请选择对应的 YouTube 爆款封面图片")
+        self.entry_pub_cover.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(r_c, text="📂 浏览封面", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_browse_pub_cover).pack(side="left")
 
-        # 核心：定时排期发布栏
-        r_sched = ctk.CTkFrame(pub_edit, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        r_sched.pack(fill="x", padx=16, pady=8)
+        # 排期配置卡片
+        sched_box = ctk.CTkFrame(lc_scroll, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        sched_box.pack(fill="x", pady=8)
 
-        rs_inner = ctk.CTkFrame(r_sched, fg_color="transparent")
-        rs_inner.pack(fill="x", padx=12, pady=10)
+        sb_in = ctk.CTkFrame(sched_box, fg_color="transparent")
+        sb_in.pack(fill="x", padx=12, pady=10)
 
-        ctk.CTkLabel(rs_inner, text="发布方式:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        # 排期行 1: 发布方式 & 时区
+        sb_r1 = ctk.CTkFrame(sb_in, fg_color="transparent")
+        sb_r1.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(sb_r1, text="发布方式:", width=70, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.combo_privacy = ctk.CTkComboBox(
-            rs_inner, width=170, height=30,
+            sb_r1, width=175, height=30,
             values=["⏰ 预定日期定时发布", "🌐 立即公开发布", "🔒 私享测试发布", "🔗 不公开列出发布"],
             command=self._on_privacy_changed
         )
-        self.combo_privacy.pack(side="left", padx=(6, 12))
+        self.combo_privacy.pack(side="left", padx=(0, 12))
 
-        ctk.CTkLabel(rs_inner, text="日期:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_pub_date = ctk.CTkEntry(rs_inner, width=105, height=30)
-        self.entry_pub_date.pack(side="left", padx=(4, 4))
-
-        ctk.CTkButton(rs_inner, text="明天", width=42, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(1)).pack(side="left", padx=1)
-        ctk.CTkButton(rs_inner, text="后天", width=42, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(2)).pack(side="left", padx=1)
-        ctk.CTkButton(rs_inner, text="3天后", width=46, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(3)).pack(side="left", padx=1)
-
-        ctk.CTkLabel(rs_inner, text="时间:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(10, 0))
-        self.entry_pub_time = ctk.CTkEntry(rs_inner, width=75, height=30)
-        self.entry_pub_time.pack(side="left", padx=(4, 4))
-
-        ctk.CTkButton(rs_inner, text="20:00 (黄金档)", width=92, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_time("20:00:00")).pack(side="left", padx=1)
-        ctk.CTkButton(rs_inner, text="12:00 (中午)", width=78, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_time("12:00:00")).pack(side="left", padx=1)
-
-        ctk.CTkLabel(rs_inner, text="时区:", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left", padx=(8, 0))
+        ctk.CTkLabel(sb_r1, text="时区:", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left", padx=(0, 4))
         self.combo_timezone = ctk.CTkComboBox(
-            rs_inner, width=120, height=30,
+            sb_r1, width=140, height=30,
             values=["Local (本地)", "US Pacific (美西)", "US Eastern (美东)", "UTC"]
         )
-        self.combo_timezone.pack(side="left", padx=4)
+        self.combo_timezone.pack(side="left")
 
-        rs_info = ctk.CTkFrame(r_sched, fg_color="transparent")
-        rs_info.pack(fill="x", padx=12, pady=(0, 6))
-        self.lbl_countdown = ctk.CTkLabel(rs_info, text="", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_ACCENT, anchor="w")
-        self.lbl_countdown.pack(side="left")
+        # 排期行 2: 日期选择
+        sb_r2 = ctk.CTkFrame(sb_in, fg_color="transparent")
+        sb_r2.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(sb_r2, text="预定日期:", width=70, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        self.entry_pub_date = ctk.CTkEntry(sb_r2, width=110, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        self.entry_pub_date.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(sb_r2, text="明天", width=48, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(1)).pack(side="left", padx=2)
+        ctk.CTkButton(sb_r2, text="后天", width=48, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(2)).pack(side="left", padx=2)
+        ctk.CTkButton(sb_r2, text="3天后", width=52, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_date(3)).pack(side="left", padx=2)
 
-        # 视频简介
-        ctk.CTkLabel(pub_edit, text="视频简介 (Description):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=16, pady=(6, 2))
-        self.txt_pub_desc = ctk.CTkTextbox(pub_edit, height=90, font=("Consolas", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
-        self.txt_pub_desc.pack(fill="x", padx=16, pady=(0, 6))
+        # 排期行 3: 时间选择
+        sb_r3 = ctk.CTkFrame(sb_in, fg_color="transparent")
+        sb_r3.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(sb_r3, text="预定时间:", width=70, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        self.entry_pub_time = ctk.CTkEntry(sb_r3, width=80, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        self.entry_pub_time.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(sb_r3, text="20:00 (黄金档)", width=95, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_time("20:00:00")).pack(side="left", padx=2)
+        ctk.CTkButton(sb_r3, text="12:00 (中午档)", width=85, height=30, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: self._set_quick_time("12:00:00")).pack(side="left", padx=2)
 
-        # 后台标签
-        r_ptag = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        r_ptag.pack(fill="x", padx=16, pady=4)
-        ctk.CTkLabel(r_ptag, text="后台标签:", width=90, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_pub_tags = ctk.CTkEntry(r_ptag, height=32, font=("Consolas", 10))
-        self.entry_pub_tags.pack(side="left", fill="x", expand=True)
+        # 倒计时显示
+        self.lbl_countdown = ctk.CTkLabel(
+            sb_in, text="⏱️ 距离预定发布还剩: 计算中...",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color="#2563eb", anchor="w"
+        )
+        self.lbl_countdown.pack(fill="x", pady=(2, 0))
 
-        # 操作大按钮行
-        r_btn = ctk.CTkFrame(pub_edit, fg_color="transparent")
-        r_btn.pack(fill="x", padx=16, pady=(12, 16))
+        # 简介文本框 (高度收紧，整洁精致)
+        ctk.CTkLabel(lc_scroll, text="视频简介 (Description):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", pady=(6, 2))
+        self.txt_pub_desc = ctk.CTkTextbox(lc_scroll, height=75, font=("Consolas", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
+        self.txt_pub_desc.pack(fill="x", pady=(0, 6))
+
+        # 官方标签
+        ctk.CTkLabel(lc_scroll, text="官方后台标签 (Tags):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", pady=(2, 2))
+        r_tags = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        r_tags.pack(fill="x", pady=(0, 10))
+        self.entry_pub_tags = ctk.CTkEntry(r_tags, height=32, font=("Consolas", 10))
+        self.entry_pub_tags.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(r_tags, text="📋 复制标签", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_copy_pub_tags).pack(side="left")
+
+        # 底部操作大按钮行
+        r_acts = ctk.CTkFrame(lc_scroll, fg_color="transparent")
+        r_acts.pack(fill="x", pady=(4, 6))
 
         ctk.CTkButton(
-            r_btn, text="📅 保存为预定排期任务 (服务器准时自动公开)", height=40,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            r_acts, text="🚀 保存预定排期 (等待设定时间自动发布)", height=38,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_save_schedule_task
-        ).pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ).pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         ctk.CTkButton(
-            r_btn, text="⚡ 立即上传发布", width=150, height=40,
+            r_acts, text="⬆️ 立即上传 (手动确认)", height=38, width=150,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
             command=self._on_manual_instant_publish
         ).pack(side="left")
 
-        # -------------------------------------------------------------
-        # 板块 3: 预定发布任务监控与排期队列看板
-        # -------------------------------------------------------------
-        board_card = ctk.CTkFrame(scroll_card, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        board_card.pack(fill="x", pady=(0, 14))
+        # 右栏：排期与任务看板 (占比约 42%)
+        right_col = ctk.CTkFrame(split_box, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
+        right_col.pack(side="right", fill="both", expand=True)
 
-        board_head = ctk.CTkFrame(board_card, fg_color="transparent")
-        board_head.pack(fill="x", padx=16, pady=12)
+        rc_head = ctk.CTkFrame(right_col, fg_color="transparent")
+        rc_head.pack(fill="x", padx=16, pady=(14, 10))
 
         ctk.CTkLabel(
-            board_head, text="预定发布任务看板",
+            rc_head, text="📋 预定发布任务看板",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left")
 
         ctk.CTkButton(
-            board_head, text="🧹 清理已完成", width=90, height=28,
+            rc_head, text="🧹 清理已完成", width=90, height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MUTED,
+            fg_color="#ffffff", hover_color="#fee2e2", text_color=COLOR_DANGER,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_clear_finished_publish_tasks
         ).pack(side="right", padx=(4, 0))
 
         ctk.CTkButton(
-            board_head, text="🔄 刷新列表", width=80, height=28,
+            rc_head, text="🔄 刷新列表", width=80, height=28,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._render_publish_tasks_list
         ).pack(side="right")
 
-        self.tasks_container = ctk.CTkFrame(board_card, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        self.tasks_container.pack(fill="x", padx=16, pady=(0, 16))
+        self.tasks_container = ctk.CTkScrollableFrame(right_col, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        self.tasks_container.pack(fill="both", expand=True, padx=14, pady=(0, 14))
         self.task_board_scroll = self.tasks_container
         self.publish_task_widgets = {}
 
+        # 初始刷新账号与默认日期
         self._set_quick_date(1)
         self._set_quick_time("20:00:00")
         self._refresh_account_ui()
@@ -5851,7 +5872,7 @@ class CPMovieApp(ctk.CTk):
         scroll_settings.pack(fill="both", expand=True)
 
         # ---------------------------------------------------------------------
-        # 1. AI 生图引擎配置 (干净卡片，彻底删除大段使用说明)
+        # 1. AI 生图引擎与大模型配置 (双列清晰表单，去除突兀的大段说明)
         # ---------------------------------------------------------------------
         ai_card = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         ai_card.pack(fill="x", pady=(0, 10))
@@ -5860,152 +5881,194 @@ class CPMovieApp(ctk.CTk):
         ai_hdr.pack(fill="x", padx=16, pady=(16, 10))
 
         ctk.CTkLabel(
-            ai_hdr, text="AI 生图大模型引擎配置",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            ai_hdr, text="🤖 AI 生图大模型引擎配置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left")
 
         ai_box = ctk.CTkFrame(ai_card, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         ai_box.pack(fill="x", padx=16, pady=(0, 14))
 
-        # 服务商与模型行
-        r_p = ctk.CTkFrame(ai_box, fg_color="transparent")
-        r_p.pack(fill="x", padx=14, pady=(12, 6))
+        # 双列网格排版
+        grid_f = ctk.CTkFrame(ai_box, fg_color="transparent")
+        grid_f.pack(fill="x", padx=14, pady=12)
+        grid_f.grid_columnconfigure((0, 1), weight=1)
 
-        ctk.CTkLabel(r_p, text="生图服务商:", width=105, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        # 左列：服务商与 Base URL
+        c_left = ctk.CTkFrame(grid_f, fg_color="transparent")
+        c_left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+
+        ctk.CTkLabel(c_left, text="生图服务商:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
         provider_names = [v["name"] for v in DEFAULT_PROVIDERS.values()]
         cur_p_key = self.ai_cfg.get("provider", "custom")
         cur_p_name = DEFAULT_PROVIDERS.get(cur_p_key, DEFAULT_PROVIDERS["custom"])["name"]
         self.combo_ai_provider = ctk.CTkOptionMenu(
-            r_p, values=provider_names, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            c_left, values=provider_names, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             command=self._on_change_ai_provider
         )
         self.combo_ai_provider.set(cur_p_name)
-        self.combo_ai_provider.pack(side="left", padx=(0, 12))
+        self.combo_ai_provider.pack(fill="x", pady=(0, 8))
 
-        ctk.CTkLabel(r_p, text="模型名称 Model:", width=110, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_ai_model = ctk.CTkEntry(r_p, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="dall-e-3")
-        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "dall-e-3"))
-        self.entry_ai_model.pack(side="left", fill="x", expand=True)
-
-        # Base URL
-        r_u = ctk.CTkFrame(ai_box, fg_color="transparent")
-        r_u.pack(fill="x", padx=14, pady=6)
-        ctk.CTkLabel(r_u, text="接口 Base URL:", width=105, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_ai_base_url = ctk.CTkEntry(r_u, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        ctk.CTkLabel(c_left, text="接口 Base URL:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
+        self.entry_ai_base_url = ctk.CTkEntry(c_left, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.entry_ai_base_url.insert(0, self.ai_cfg.get("base_url", "https://api.openai.com/v1"))
-        self.entry_ai_base_url.pack(side="left", fill="x", expand=True)
+        self.entry_ai_base_url.pack(fill="x")
 
-        # API Key
-        r_k = ctk.CTkFrame(ai_box, fg_color="transparent")
-        r_k.pack(fill="x", padx=14, pady=6)
-        ctk.CTkLabel(r_k, text="API Key 密钥:", width=105, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_ai_key = ctk.CTkEntry(r_k, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), show="*", placeholder_text="在此粘贴您的 AI API Key (sk-...)")
+        # 右列：模型名称与 API Key
+        c_right = ctk.CTkFrame(grid_f, fg_color="transparent")
+        c_right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+
+        ctk.CTkLabel(c_right, text="生图模型 Model:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
+        self.entry_ai_model = ctk.CTkEntry(c_right, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="dall-e-3")
+        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "dall-e-3"))
+        self.entry_ai_model.pack(fill="x", pady=(0, 8))
+
+        ctk.CTkLabel(c_right, text="API Key 密钥:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
+        r_key_box = ctk.CTkFrame(c_right, fg_color="transparent")
+        r_key_box.pack(fill="x")
+
+        self.entry_ai_key = ctk.CTkEntry(r_key_box, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), show="*", placeholder_text="在此粘贴您的 AI API Key (sk-...)")
         self.entry_ai_key.insert(0, self.ai_cfg.get("api_key", ""))
         self.entry_ai_key.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
-        self.ai_key_visible = False
         self.btn_toggle_ai_key = ctk.CTkButton(
-            r_k, text="👁️ 显示", width=68, height=32,
+            r_key_box, text="👁️ 显示", width=68, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_toggle_show_ai_key
         )
         self.btn_toggle_ai_key.pack(side="left")
 
-        # 按钮与测试状态
-        r_btns = ctk.CTkFrame(ai_box, fg_color="transparent")
-        r_btns.pack(fill="x", padx=14, pady=(10, 12))
+        # AI 底栏操作条 (紧凑说明与操作)
+        ai_acts = ctk.CTkFrame(ai_card, fg_color="transparent")
+        ai_acts.pack(fill="x", padx=16, pady=(0, 16))
 
-        self.btn_test_ai = ctk.CTkButton(
-            r_btns, text="⚡ 测试 AI 连通性", width=130, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+        ctk.CTkLabel(
+            ai_acts, text="💡 支持标准 OpenAI 协议生图网关及官方 API，配置后可在【爆款封面工坊】一键调用",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            ai_acts, text="💾 保存 AI 配置", height=32, width=120,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            command=self._on_save_app_settings_btn
+        ).pack(side="right", padx=(6, 0))
+
+        ctk.CTkButton(
+            ai_acts, text="⚡ 测试连通性", height=32, width=110,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_test_ai_connection
-        )
-        self.btn_test_ai.pack(side="left", padx=(0, 8))
-
-        self.btn_save_ai = ctk.CTkButton(
-            r_btns, text="💾 保存 AI 配置", width=120, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
-            command=self._on_save_ai_settings
-        )
-        self.btn_save_ai.pack(side="left", padx=(0, 12))
-
-        self.lbl_ai_test_result = ctk.CTkLabel(
-            r_btns, text="", font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            anchor="w"
-        )
-        self.lbl_ai_test_result.pack(side="left", fill="x", expand=True)
+        ).pack(side="right")
 
         # ---------------------------------------------------------------------
-        # 2. 基础系统引擎状态卡片
+        # 2. 引擎组件状态与环境参数
         # ---------------------------------------------------------------------
         card_env = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         card_env.pack(fill="x", pady=(0, 10))
 
-        ctk.CTkLabel(card_env, text="核心引擎与硬件加速状态", font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=16, pady=(16, 10))
+        ce_hdr = ctk.CTkFrame(card_env, fg_color="transparent")
+        ce_hdr.pack(fill="x", padx=16, pady=(16, 10))
+
+        ctk.CTkLabel(
+            ce_hdr, text="⚙️ 核心引擎组件与下载并发",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        ).pack(side="left")
 
         env_box = ctk.CTkFrame(card_env, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         env_box.pack(fill="x", padx=16, pady=(0, 14))
 
-        self.lbl_ffmpeg_status = ctk.CTkLabel(env_box, text="FFmpeg 状态: 检测中...", font=ctk.CTkFont(family=FONT_FAMILY, size=11), anchor="w")
-        self.lbl_ffmpeg_status.pack(fill="x", padx=14, pady=(10, 4))
+        # 状态胶囊徽章行
+        r_chips = ctk.CTkFrame(env_box, fg_color="transparent")
+        r_chips.pack(fill="x", padx=14, pady=(12, 8))
 
-        self.lbl_gpu_status = ctk.CTkLabel(env_box, text="显卡硬件加速状态: 探测中...", font=ctk.CTkFont(family=FONT_FAMILY, size=11), anchor="w")
-        self.lbl_gpu_status.pack(fill="x", padx=14, pady=4)
+        self.lbl_ffmpeg_status = ctk.CTkLabel(
+            r_chips, text="🎬 FFmpeg 独立引擎已就绪",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#10b981", fg_color="#f0fdf4",
+            corner_radius=6, padx=10, pady=5
+        )
+        self.lbl_ffmpeg_status.pack(side="left", padx=(0, 8))
 
-        self.lbl_rembg_status = ctk.CTkLabel(env_box, text="AI 抠图引擎状态: 探测中...", font=ctk.CTkFont(family=FONT_FAMILY, size=11), anchor="w")
-        self.lbl_rembg_status.pack(fill="x", padx=14, pady=(4, 10))
+        self.lbl_encoder_status = ctk.CTkLabel(
+            r_chips, text="⚡ 当前支持 CPU 优质编码",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color="#2563eb", fg_color="#eff6ff",
+            corner_radius=6, padx=10, pady=5
+        )
+        self.lbl_encoder_status.pack(side="left", padx=(0, 8))
+        self.lbl_gpu_status = self.lbl_encoder_status
+
+        self.lbl_rembg_status = ctk.CTkLabel(
+            r_chips, text="🎭 AI 人物自动抠图: 环境已集成",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color="#4b5563", fg_color="#f3f4f6",
+            corner_radius=6, padx=10, pady=5
+        )
+        self.lbl_rembg_status.pack(side="left")
+
+        # 并发线程数行
+        r_th = ctk.CTkFrame(env_box, fg_color="transparent")
+        r_th.pack(fill="x", padx=14, pady=(4, 12))
+
+        ctk.CTkLabel(r_th, text="最大下载并发线程数 (1~10):", width=180, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        self.combo_conc = ctk.CTkOptionMenu(r_th, values=["1", "2", "3", "5", "8", "10"], width=90, height=30, command=self._on_change_concurrency)
+        self.combo_conc.set(str(self.download_mgr.max_concurrency))
+        self.combo_conc.pack(side="left", padx=8)
+
+        ctk.CTkLabel(r_th, text="(建议 3~5 线程，兼顾带宽速度与防接口风控)", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left")
 
         # ---------------------------------------------------------------------
-        # 3. 下载与全局目录设置
+        # 3. 存储目录与文件归档
         # ---------------------------------------------------------------------
         card_dir = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        card_dir.pack(fill="x", pady=(0, 14))
+        card_dir.pack(fill="x", pady=(0, 10))
 
-        ctk.CTkLabel(card_dir, text="系统并发与全局目录", font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=16, pady=(16, 10))
+        cd_hdr = ctk.CTkFrame(card_dir, fg_color="transparent")
+        cd_hdr.pack(fill="x", padx=16, pady=(16, 10))
+
+        ctk.CTkLabel(
+            cd_hdr, text="📁 存储目录与文件归档",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        ).pack(side="left")
 
         dir_box = ctk.CTkFrame(card_dir, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         dir_box.pack(fill="x", padx=16, pady=(0, 14))
 
-        # 下载并发
-        r_c = ctk.CTkFrame(dir_box, fg_color="transparent")
-        r_c.pack(fill="x", padx=14, pady=(12, 8))
-        ctk.CTkLabel(r_c, text="最大下载并发线程数 (1~10):", width=180, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.combo_conc = ctk.CTkOptionMenu(r_c, values=["1", "2", "3", "5", "8", "10"], width=90, height=30, command=self._on_change_concurrency)
-        self.combo_conc.set(str(self.download_mgr.max_concurrency))
-        self.combo_conc.pack(side="left", padx=8)
-
         # 下载保存目录
-        ctk.CTkLabel(dir_box, text="分集默认下载保存目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(6, 2))
+        ctk.CTkLabel(dir_box, text="分集短剧默认下载保存目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(10, 2))
         r_dir = ctk.CTkFrame(dir_box, fg_color="transparent")
         r_dir.pack(fill="x", padx=14, pady=(0, 8))
         self.set_entry_dir = ctk.CTkEntry(r_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.set_entry_dir.insert(0, self.default_download_dir)
         self.set_entry_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_dir, text="更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_download_dir).pack(side="left")
+        ctk.CTkButton(r_dir, text="📂 更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_download_dir).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(r_dir, text="↗ 打开", width=65, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: os.startfile(self.default_download_dir) if os.path.exists(self.default_download_dir) else None).pack(side="left")
 
         # 封面素材导出目录
-        ctk.CTkLabel(dir_box, text="封面素材与生图提示词导出目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(6, 2))
+        ctk.CTkLabel(dir_box, text="爆款封面素材与提示词导出目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(6, 2))
         r_mat_dir = ctk.CTkFrame(dir_box, fg_color="transparent")
-        r_mat_dir.pack(fill="x", padx=14, pady=(0, 10))
+        r_mat_dir.pack(fill="x", padx=14, pady=(0, 12))
         self.set_entry_mat_dir = ctk.CTkEntry(r_mat_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.set_entry_mat_dir.insert(0, getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials")))
         self.set_entry_mat_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_mat_dir, text="更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_materials_dir).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(r_mat_dir, text="📂 打开", width=70, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_open_materials_dir).pack(side="left")
+        ctk.CTkButton(r_mat_dir, text="📂 更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_materials_dir).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(r_mat_dir, text="↗ 打开", width=65, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_open_materials_dir).pack(side="left")
 
-        # 全局保存按钮行
+        # 全局操作底栏
         r_mat_acts = ctk.CTkFrame(card_dir, fg_color="transparent")
         r_mat_acts.pack(fill="x", padx=16, pady=(0, 16))
 
         ctk.CTkButton(
             r_mat_acts, text="📦 导出当前短剧材料包", height=34,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_export_thumbnail_materials
         ).pack(side="left", padx=(0, 8))
@@ -6013,7 +6076,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkButton(
             r_mat_acts, text="📋 复制英文提示词", height=34,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_copy_thumb_prompt
         ).pack(side="left")
