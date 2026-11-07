@@ -412,7 +412,7 @@ class CPMovieApp(ctk.CTk):
             ("download", "📥  任务下载管理"),
             ("merger",   "🎬  长片视频拼接"),
             ("thumb",    "🎨  爆款封面工坊"),
-            ("seo",      "📝  视频文案资料包"),
+            ("seo",      "📝  视频文案资料"),
             ("publish",  "🚀  视频发布中心"),
             ("settings", "⚙️  引擎与设置"),
         ]
@@ -525,7 +525,7 @@ class CPMovieApp(ctk.CTk):
             "download": "任务下载管理",
             "merger":   "长片视频拼接",
             "thumb":    "爆款封面工坊",
-            "seo":      "视频文案资料包",
+            "seo":      "视频文案资料",
             "publish":  "视频发布中心",
             "settings": "引擎与设置"
         }
@@ -774,7 +774,7 @@ class CPMovieApp(ctk.CTk):
         self.show_toast(f"🎨 已将《{title}》载入爆款封面工坊！")
 
     def _open_drama_in_seo_studio(self, item: Dict):
-        """直接从片库或抽屉无缝打开视频文案资料包，无需提前下载视频！"""
+        """直接从片库或抽屉无缝打开视频文案资料，无需提前下载视频！"""
         sid = str(item.get("series_id", ""))
         title = item.get("title", "短剧")
         ep_cnt = item.get("episode_count", 30)
@@ -786,7 +786,103 @@ class CPMovieApp(ctk.CTk):
         )
         self._sync_drama_to_seo_ui()
         self._switch_page("seo")
-        self.show_toast(f"📝 已将《{title}》载入出海视频文案资料包！")
+        self.show_toast(f"📝 已将《{title}》载入出海视频文案资料！")
+
+    def _generate_drama_materials_direct(self, it: Dict, btn_widget=None):
+        """片库卡片一键直出全套出海资料（文案、1280x720爆款封面、提示词、海报）"""
+        sid = str(it.get("series_id", ""))
+        title = it.get("title", "短剧")
+        ep_val = it.get("episode_count", 30)
+        cover_url = it.get("cover", "")
+
+        # 1. 在主线程立即更新当前活跃短剧
+        self.set_current_active_drama(
+            series_id=sid,
+            title=title,
+            ep_count=ep_val,
+            cover_url=cover_url
+        )
+
+        if btn_widget and btn_widget.winfo_exists():
+            btn_widget.configure(text="⏳ 生成中...", state="disabled")
+
+        def _worker():
+            try:
+                # 2. 生成全套文案资料 (SEOGenerator)
+                from engine.seo_gen import SEOGenerator
+                kit = SEOGenerator.generate_youtube_kit(title, ep_count=ep_val)
+                self.current_youtube_kit = kit
+                self.safe_after(self._sync_drama_to_seo_ui)
+
+                # 3. 准备海报图片缓存
+                orig_path = os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg")
+                if not os.path.exists(orig_path) and cover_url:
+                    try:
+                        load_or_cache_cover_image(sid, cover_url, self.lib_cache_dir, (120, 168))
+                    except Exception:
+                        pass
+
+                # 4. 准备导出目录（下载在哪里看，导出资料就在哪里）
+                drama_dir = self.get_current_drama_dir(title)
+                safe_dname = clean_title(title) or "短剧"
+                pkg_dir = os.path.join(drama_dir, f"《{safe_dname}》_全套资料")
+                os.makedirs(pkg_dir, exist_ok=True)
+
+                # 5. 生成 16:9 爆款封面并导出全套资料
+                params = self._get_active_thumb_params()
+                from engine.thumbnail_gen import ThumbnailGenerator
+                ok, msg, files = ThumbnailGenerator.export_materials_bundle(
+                    output_dir=pkg_dir,
+                    drama_title=title,
+                    ep_count=ep_val,
+                    show_character=False,
+                    show_main_title=True,
+                    main_title=title,
+                    show_sub_title=params.get("show_sub_title", True),
+                    sub_title=params.get("sub_title", ""),
+                    sub_title_pos=params.get("sub_title_pos", "标题下方 (看点副标)"),
+                    show_badge=params.get("show_badge", True),
+                    badge_text=params.get("badge_text", "持续更新中......"),
+                    badge_pos=params.get("badge_pos", "左上角 (持续更新)"),
+                    show_watermark=params.get("show_watermark", True),
+                    watermark_text=params.get("watermark_text", "关注 星月漫剧场"),
+                    watermark_pos=params.get("watermark_pos", "右下角 (带关注徽章)"),
+                    style_genre="古装宫廷",
+                    bg_style="影视级大片背景",
+                    char_img=self.char_img_obj,
+                    orig_cover_path=orig_path if os.path.exists(orig_path) else "",
+                    show_4k=True
+                )
+
+                # 6. 将 YouTube 发布文案也写入资料目录
+                seo_txt_file = os.path.join(pkg_dir, f"03_YouTube全套发布资料.txt")
+                try:
+                    with open(seo_txt_file, "w", encoding="utf-8") as fp:
+                        fp.write(kit.get("full_kit_text", ""))
+                except Exception:
+                    pass
+
+                self.last_materials_dir = pkg_dir
+
+                def _done():
+                    if btn_widget and btn_widget.winfo_exists():
+                        btn_widget.configure(text="✅ 资料已就绪", state="normal", fg_color="#10b981", hover_color="#059669")
+                    self.show_toast(f"🎉 《{title}》全套出海资料已一键生成！")
+                    try:
+                        os.startfile(pkg_dir)
+                    except Exception:
+                        pass
+
+                self.safe_after(_done)
+
+            except Exception as e:
+                def _fail(err=e):
+                    if btn_widget and btn_widget.winfo_exists():
+                        btn_widget.configure(text="✨ 生成资料", state="normal", fg_color="#8b5cf6", hover_color="#7c3aed")
+                    self.show_toast(f"⚠️ 生成资料失败: {err}", color="#ef4444")
+                self.safe_after(_fail)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _retry_drama_failed_tasks(self, drama_title: str):
         """一键重试指定短剧的所有异常失败/中断分集"""
@@ -1590,18 +1686,28 @@ class CPMovieApp(ctk.CTk):
                 if not img_loaded and cover_url:
                     pending_posters.append((sid, cover_url, lbl_cover, (poster_w, poster_h)))
 
-                r_btns = ctk.CTkFrame(hdr, fg_color="transparent", width=140)
+                r_btns = ctk.CTkFrame(hdr, fg_color="transparent", width=152)
                 r_btns.pack(side="right", padx=(8, 0), fill="y")
                 r_btns.pack_propagate(False)
 
                 btn_toggle = ctk.CTkButton(
                     r_btns, text=f"选集下载 ({ep_val}集) ▾",
-                    height=36,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+                    height=32,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
                     fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
                     corner_radius=6
                 )
-                btn_toggle.pack(fill="x", pady=(2, 6))
+                btn_toggle.pack(fill="x", pady=(0, 4))
+
+                btn_gen_data = ctk.CTkButton(
+                    r_btns, text="✨ 生成资料",
+                    height=30,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                    fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
+                    corner_radius=6
+                )
+                btn_gen_data.pack(fill="x", pady=(0, 4))
+                btn_gen_data.configure(command=lambda it=it, bg=btn_gen_data: self._generate_drama_materials_direct(it, bg))
 
                 r_sub = ctk.CTkFrame(r_btns, fg_color="transparent")
                 r_sub.pack(fill="x")
@@ -1609,27 +1715,38 @@ class CPMovieApp(ctk.CTk):
                 is_fav = self.is_favorite(sid)
                 btn_fav = ctk.CTkButton(
                     r_sub,
-                    text="★ 已收藏" if is_fav else "☆ 收藏",
-                    height=28,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    text="★ 收藏" if is_fav else "☆ 收藏",
+                    height=26,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
                     fg_color=COLOR_WARNING_LIGHT if is_fav else "#ffffff",
                     hover_color="#fefce8" if is_fav else "#f9fafb",
                     text_color=COLOR_WARNING if is_fav else COLOR_TEXT_SUB,
                     border_width=1, border_color="#fde68a" if is_fav else COLOR_BORDER_STRONG
                 )
-                btn_fav.pack(side="left", fill="x", expand=True, padx=(0, 3))
+                btn_fav.pack(side="left", fill="x", expand=True, padx=(0, 2))
                 btn_fav.configure(command=lambda it=it, b=btn_fav: self.toggle_favorite(it, b))
 
                 btn_cover = ctk.CTkButton(
                     r_sub,
                     text="🎨 封面",
-                    width=48, height=28,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    width=46, height=26,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
                     fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
                     border_width=1, border_color=COLOR_BORDER_STRONG
                 )
-                btn_cover.pack(side="left")
+                btn_cover.pack(side="left", padx=(0, 2))
                 btn_cover.configure(command=lambda it=it: self._open_drama_in_thumb_studio(it))
+
+                btn_seo = ctk.CTkButton(
+                    r_sub,
+                    text="📝 资料",
+                    width=46, height=26,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+                    fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
+                    border_width=1, border_color=COLOR_BORDER_STRONG
+                )
+                btn_seo.pack(side="left")
+                btn_seo.configure(command=lambda it=it: self._open_drama_in_seo_studio(it))
 
                 mid_col = ctk.CTkFrame(hdr, fg_color="transparent")
                 mid_col.pack(side="left", fill="both", expand=True)
@@ -3756,7 +3873,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkLabel(c_exp, text="导出与工程交付", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", padx=14, pady=(12, 8))
 
         ctk.CTkButton(
-            c_exp, text="📦 一键导出提示词与海报材料包",
+            c_exp, text="📦 一键导出提示词与海报资料",
             height=40, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
             command=self._on_export_thumbnail_materials
@@ -4294,7 +4411,7 @@ class CPMovieApp(ctk.CTk):
             ctk.CTkButton(r_t, text="复制", width=62, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=_make_copy()).pack(side="right", padx=10)
 
     def _on_export_thumbnail_materials(self):
-        """一键导出封面提示词与海报材料包 (00_封面提示词与设计文案.txt、01_原片海报.jpg)"""
+        """一键导出封面提示词与海报资料 (00_封面提示词与设计文案.txt、01_原片海报.jpg)"""
         try:
             # 1. 解析当前短剧剧名与集数，若未明确选定则自动回退并选定默认短剧
             drama_title = self.current_drama_title
@@ -4357,15 +4474,15 @@ class CPMovieApp(ctk.CTk):
             if not self.current_thumbnail:
                 self._on_generate_thumbnail()
 
-            # 3. 确定材料包输出目录：直接导出至该短剧的下载目录下，下载在哪里看，导出资料就在哪里！
+            # 3. 确定资料输出目录：直接导出至该短剧的下载目录下，下载在哪里看，导出资料就在哪里！
             drama_dir = self.get_current_drama_dir(drama_title)
             os.makedirs(drama_dir, exist_ok=True)
             safe_dname = clean_title(drama_title) or "短剧"
-            suggested_folder_name = f"《{safe_dname}》_封面全套材料包"
+            suggested_folder_name = f"《{safe_dname}》_全套资料"
             pkg_dir = os.path.join(drama_dir, suggested_folder_name)
             os.makedirs(pkg_dir, exist_ok=True)
 
-            # 4. 执行材料包一键生成与打包
+            # 4. 执行资料一键生成与打包
             ok, msg, files = ThumbnailGenerator.export_materials_bundle(
                 output_dir=pkg_dir,
                 drama_title=drama_title,
@@ -4402,16 +4519,16 @@ class CPMovieApp(ctk.CTk):
                     os.startfile(pkg_dir)
                 except Exception:
                     pass
-                self.show_toast(f"✅ 《{drama_title}》封面材料包导出成功！")
+                self.show_toast(f"✅ 《{drama_title}》封面资料导出成功！")
                 messagebox.showinfo(
-                    "材料包导出成功",
-                    f"🎉 《{drama_title}》封面提示词与原片海报材料包已导出完成！\n\n保存路径:\n{pkg_dir}\n\n材料包包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
+                    "资料导出成功",
+                    f"🎉 《{drama_title}》封面提示词与原片海报资料已导出完成！\n\n保存路径:\n{pkg_dir}\n\n资料包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
                     parent=self
                 )
             else:
-                messagebox.showerror("导出失败", f"材料包导出遇到异常:\n{msg}", parent=self)
+                messagebox.showerror("导出失败", f"资料导出遇到异常:\n{msg}", parent=self)
         except Exception as e:
-            messagebox.showerror("导出异常", f"导出材料包时发生错误: {e}", parent=self)
+            messagebox.showerror("导出异常", f"导出资料时发生错误: {e}", parent=self)
 
     def _on_open_materials_dir(self):
         f = getattr(self, "last_materials_dir", "")
@@ -4429,7 +4546,7 @@ class CPMovieApp(ctk.CTk):
         self._on_change_download_dir()
 
     # =========================================================================
-    # 模块 5: 视频文案资料包 (YouTube 中英双语发布套件)
+    # 模块 5: 视频文案资料 (YouTube 中英双语发布套件)
     # =========================================================================
     def _init_page_seo(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
@@ -4461,14 +4578,14 @@ class CPMovieApp(ctk.CTk):
         t_row2.pack(fill="x", padx=16, pady=(4, 12))
 
         ctk.CTkButton(
-            t_row2, text="✨ 生成全套文案资料包", height=32,
+            t_row2, text="✨ 生成全套文案资料", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_generate_seo
         ).pack(side="left", padx=(0, 6))
 
         ctk.CTkButton(
-            t_row2, text="📋 复制全部资料包", height=32,
+            t_row2, text="📋 复制全部资料", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
@@ -4476,7 +4593,7 @@ class CPMovieApp(ctk.CTk):
         ).pack(side="left", padx=4)
 
         ctk.CTkButton(
-            t_row2, text="💾 导出资料包.txt", height=32,
+            t_row2, text="💾 导出文案资料.txt", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
@@ -4563,7 +4680,7 @@ class CPMovieApp(ctk.CTk):
         self._seo_tab_btns["ai"] = t3
 
         t4 = ctk.CTkButton(
-            seo_nav, text="📦 资料包全文预览", width=150, height=30, corner_radius=6,
+            seo_nav, text="📦 资料全文预览", width=150, height=30, corner_radius=6,
             fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             command=lambda: _switch_seo_tab("raw")
@@ -4700,7 +4817,7 @@ class CPMovieApp(ctk.CTk):
         self.txt_ai_output.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
         # -----------------------------
-        # Tab 4: 资料包全文预览
+        # Tab 4: 资料全文预览
         # -----------------------------
         self.seo_desc_box = ctk.CTkTextbox(self._seo_tab_raw, font=("Consolas", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.seo_desc_box.pack(fill="both", expand=True)
@@ -4817,25 +4934,25 @@ class CPMovieApp(ctk.CTk):
         if not txt and hasattr(self, "seo_desc_box"):
             txt = self.seo_desc_box.get("1.0", "end").strip()
         if not txt:
-            messagebox.showwarning("提示", "请先生成文案资料包！")
+            messagebox.showwarning("提示", "请先生成文案资料！")
             return
         self.clipboard_clear()
         self.clipboard_append(txt)
-        self.show_toast("✅ 全套发布资料包已复制到剪贴板！")
+        self.show_toast("✅ 全套发布资料已复制到剪贴板！")
 
     def _on_export_kit_txt(self):
         txt = self.current_youtube_kit.get("full_kit_text", "")
         if not txt and hasattr(self, "seo_desc_box"):
             txt = self.seo_desc_box.get("1.0", "end").strip()
         if not txt:
-            messagebox.showwarning("提示", "请先生成文案资料包！")
+            messagebox.showwarning("提示", "请先生成文案资料！")
             return
         drama_name = self.current_drama_title or "短剧"
-        default_name = f"《{drama_name}》_YouTube全套发布资料包.txt"
+        default_name = f"《{drama_name}》_YouTube全套发布资料.txt"
         save_target_dir = self.get_current_drama_dir(drama_name)
         os.makedirs(save_target_dir, exist_ok=True)
         f = filedialog.asksaveasfilename(
-            title="导出 YouTube 发布文案资料包",
+            title="导出 YouTube 发布文案资料",
             defaultextension=".txt",
             filetypes=[("文本文件 (*.txt)", "*.txt"), ("所有文件", "*.*")],
             initialfile=default_name,
@@ -4845,7 +4962,7 @@ class CPMovieApp(ctk.CTk):
             try:
                 with open(f, "w", encoding="utf-8") as fp:
                     fp.write(txt)
-                messagebox.showinfo("导出成功", f"YouTube 发布资料包已成功导出至:\n{f}")
+                messagebox.showinfo("导出成功", f"YouTube 发布资料已成功导出至:\n{f}")
             except Exception as e:
                 messagebox.showerror("导出失败", f"文件保存异常: {e}")
 
@@ -5472,9 +5589,11 @@ class CPMovieApp(ctk.CTk):
     def _on_auto_load_upstream_assets(self):
         drama_name = self.entry_pub_drama.get().strip() or self.current_drama_title or "短剧"
         
-        # 1. 查找视频长片（优先短剧下载目录与材料包，下载在哪里看，导出资料就在哪里）
+        # 1. 查找视频长片（优先短剧下载目录与资料目录，下载在哪里看，导出资料就在哪里）
         drama_dir = self.get_current_drama_dir(drama_name)
-        materials_pkg = os.path.join(drama_dir, f"《{clean_title(drama_name)}》_封面全套材料包")
+        mat_name1 = f"《{clean_title(drama_name)}》_全套资料"
+        mat_name2 = f"《{clean_title(drama_name)}》_封面全套材料包"
+        materials_pkg = os.path.join(drama_dir, mat_name1) if os.path.exists(os.path.join(drama_dir, mat_name1)) else os.path.join(drama_dir, mat_name2)
         search_dirs = [drama_dir, materials_pkg, self.default_download_dir, getattr(self, "default_output_dir", "")]
 
         candidate_vid = getattr(self, "last_merged_file", "")
@@ -5512,7 +5631,7 @@ class CPMovieApp(ctk.CTk):
             self.entry_pub_cover.delete(0, "end")
             self.entry_pub_cover.insert(0, candidate_cov)
 
-        # 3. 载入文案资料包 (标题、简介、Tags)
+        # 3. 载入文案资料 (标题、简介、Tags)
         kit = getattr(self, "current_youtube_kit", {})
         if kit and kit.get("titles"):
             self.entry_pub_title.delete(0, "end")
@@ -5555,7 +5674,9 @@ class CPMovieApp(ctk.CTk):
 
     def _on_browse_pub_cover(self):
         drama_dir = self.get_current_drama_dir()
-        materials_pkg = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_封面全套材料包")
+        m1 = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_全套资料")
+        m2 = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_封面全套材料包")
+        materials_pkg = m1 if os.path.exists(m1) else m2
         init_dir = materials_pkg if os.path.exists(materials_pkg) else (drama_dir if os.path.exists(drama_dir) else self.default_download_dir)
         f = filedialog.askopenfilename(
             title="选择 1280x720 爆款封面图片",
@@ -6118,7 +6239,7 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(
             dir_box,
-            text="💡 分集视频、导出的封面素材、文案资料包及长片均保存在此目录下的对应短剧文件夹中，下载与资料统一管理。",
+            text="💡 分集视频、导出的封面素材、文案资料及长片均保存在此目录下的对应短剧文件夹中，下载与资料统一管理。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             text_color=COLOR_TEXT_MUTED
         ).pack(anchor="w", padx=14, pady=(0, 12))
@@ -6128,7 +6249,7 @@ class CPMovieApp(ctk.CTk):
         r_mat_acts.pack(fill="x", padx=16, pady=(0, 16))
 
         ctk.CTkButton(
-            r_mat_acts, text="📦 导出当前短剧材料包", height=34,
+            r_mat_acts, text="📦 导出当前短剧资料", height=34,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,

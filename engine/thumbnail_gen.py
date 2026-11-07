@@ -954,7 +954,7 @@ class ThumbnailGenerator:
         show_4k: bool = True
     ) -> Tuple[bool, str, List[str]]:
         """
-        一键导出封面设计材料包与提示词文案：
+        一键导出封面设计资料与提示词文案：
         1. 00_封面提示词与设计文案.txt (包含正向提示词、负向提示词、推荐生图参数、YouTube 爆款标题推荐)
         2. 01_原片海报.jpg (官方原版宣发封面海报)
         """
@@ -981,7 +981,7 @@ class ThumbnailGenerator:
 
             txt_lines = [
                 "=" * 80,
-                f"🎬 《{drama_title or '短剧'}》 YouTube 头部爆款出海短剧 - 封面全套材料包与设计提示词清单",
+                f"🎬 《{drama_title or '短剧'}》 YouTube 头部爆款出海短剧 - 封面全套全套资料与设计提示词清单",
                 "=" * 80,
                 f"生成时间: {now_str}",
                 f"短剧名称: 《{drama_title or '短剧'}》",
@@ -1025,7 +1025,7 @@ class ThumbnailGenerator:
                 f"4. {'[' + sub_t_show + '] ' if sub_t_show else ''}《{drama_title}》全集完整版，4小时无广告连播！",
                 "",
                 "-" * 80,
-                "六、材料包文件说明 (Material Files Checklist)",
+                "六、资料文件说明 (Material Files Checklist)",
                 "-" * 80,
                 "00_封面提示词与设计文案.txt   -> 完整的生图正反向提示词、出海标题推荐与排版设计方案",
                 "01_原片海报.jpg             -> 剧集官方原生宣发封面海报大图",
@@ -1075,4 +1075,4 @@ class ThumbnailGenerator:
 
             return True, f"成功导出 {len(exported_files)} 个素材与文案文件至:\n{out_dir}", exported_files
         except Exception as e:
-            return False, f"导出材料包失败: {e}", []
+            return False, f"导出资料失败: {e}", []
