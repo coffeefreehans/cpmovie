@@ -597,6 +597,19 @@ class CPMovieApp(ctk.CTk):
         self._sync_drama_to_thumb_ui()
         self._sync_drama_to_seo_ui()
 
+    def get_current_drama_dir(self, drama_title: str = None) -> str:
+        """获取当前短剧下载与资料保存统一目录，实现'下载在哪里看，导出资料就在哪里'"""
+        title = drama_title or getattr(self, "current_drama_title", "")
+        safe_t = clean_title(title) if title else ""
+        cur_save = getattr(self, "current_drama_save_dir", "")
+        if cur_save and os.path.exists(cur_save):
+            return cur_save
+        if cur_save:
+            return cur_save
+        if safe_t:
+            return os.path.join(self.default_download_dir, safe_t)
+        return self.default_download_dir
+
 
     # =========================================================================
     # 全局设置持久化与收藏夹核心方法
@@ -623,10 +636,8 @@ class CPMovieApp(ctk.CTk):
         cfg = load_json_config("app_settings.json", default_settings)
         if cfg.get("download_dir"):
             self.default_download_dir = cfg["download_dir"]
-        if cfg.get("output_dir"):
-            self.default_output_dir = cfg["output_dir"]
-        if cfg.get("materials_dir"):
-            self.default_materials_dir = cfg["materials_dir"]
+        self.default_output_dir = cfg.get("output_dir", os.path.join(self.default_download_dir, "output"))
+        self.default_materials_dir = self.default_download_dir
         if cfg.get("max_concurrency") and hasattr(self, "download_mgr"):
             try:
                 c = int(cfg["max_concurrency"])
@@ -658,11 +669,14 @@ class CPMovieApp(ctk.CTk):
 
     def _save_app_settings(self):
         """双重保险持久化保存常规全局配置（写入操作系统用户级持久化目录与本地 cache）"""
+        dl_dir = getattr(self, "default_download_dir", os.path.join(current_dir, "downloads"))
+        out_dir = getattr(self, "default_output_dir", os.path.join(dl_dir, "output"))
+        self.default_materials_dir = dl_dir
         cfg = load_json_config("app_settings.json", {})
         cfg.update({
-            "download_dir": getattr(self, "default_download_dir", os.path.join(current_dir, "downloads")),
-            "output_dir": getattr(self, "default_output_dir", os.path.join(current_dir, "output")),
-            "materials_dir": getattr(self, "default_materials_dir", os.path.join(getattr(self, "default_output_dir", current_dir), "materials")),
+            "download_dir": dl_dir,
+            "output_dir": out_dir,
+            "materials_dir": dl_dir,
             "max_concurrency": getattr(self.download_mgr, "max_concurrency", 3) if hasattr(self, "download_mgr") else 3
         })
         if hasattr(self, "chk_show_main_title"):
@@ -1179,28 +1193,6 @@ class CPMovieApp(ctk.CTk):
         )
         btn_refresh.pack(side="right", padx=(6, 0))
 
-        self.btn_col3 = ctk.CTkButton(
-            bar_row1, text="▦ 三列", width=70, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color=COLOR_ACCENT if getattr(self, 'lib_columns', 2) == 3 else "#ffffff",
-            hover_color=COLOR_ACCENT_HOVER if getattr(self, 'lib_columns', 2) == 3 else "#f9fafb",
-            text_color="#ffffff" if getattr(self, 'lib_columns', 2) == 3 else COLOR_TEXT_SUB,
-            border_width=0 if getattr(self, 'lib_columns', 2) == 3 else 1, border_color=COLOR_BORDER_STRONG,
-            command=lambda: self._set_library_columns(3)
-        )
-        self.btn_col3.pack(side="right", padx=2)
-
-        self.btn_col2 = ctk.CTkButton(
-            bar_row1, text="⊞ 双列", width=70, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color=COLOR_ACCENT if getattr(self, 'lib_columns', 2) == 2 else "#ffffff",
-            hover_color=COLOR_ACCENT_HOVER if getattr(self, 'lib_columns', 2) == 2 else "#f9fafb",
-            text_color="#ffffff" if getattr(self, 'lib_columns', 2) == 2 else COLOR_TEXT_SUB,
-            border_width=0 if getattr(self, 'lib_columns', 2) == 2 else 1, border_color=COLOR_BORDER_STRONG,
-            command=lambda: self._set_library_columns(2)
-        )
-        self.btn_col2.pack(side="right", padx=2)
-
         self.lbl_lib_count = ctk.CTkLabel(
             bar_row1, text="",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
@@ -1218,6 +1210,9 @@ class CPMovieApp(ctk.CTk):
         # 底部翻页控制器
         pag_bar = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         pag_bar.pack(fill="x", pady=(8, 0))
+
+        # 监听容器窗口宽度拉伸事件，自动平滑适配自适应列数，无需手动双列三列按钮
+        page.bind("<Configure>", self._on_library_resize)
 
         pag_inner = ctk.CTkFrame(pag_bar, fg_color="transparent")
         pag_inner.pack(fill="x", padx=16, pady=8)
@@ -1294,29 +1289,38 @@ class CPMovieApp(ctk.CTk):
             g_btn.pack(side="left", padx=2)
             self.lib_genre_buttons[g["slug"]] = g_btn
 
-    def _set_library_columns(self, cols: int):
-        """一键在双列与三列视图之间自由切换，瞬间重排无延迟"""
-        if self.lib_columns == cols:
+    def _on_library_resize(self, event):
+        """窗口拉伸时自动检测容器宽度，平滑自动计算最佳列数，免去手动两列三列切换"""
+        if not hasattr(self, "pages") or "library" not in self.pages:
+            return
+        page = self.pages["library"]
+        if event.widget != getattr(page, "_canvas", None):
+            return
+        w = event.width
+        if w <= 100:
+            return
+        # 以舒适大气的固定卡片宽度(~470px)为基准，拉伸自动适配
+        # 900px ~ 1380px: 2列；>= 1380px: 3列；>= 1880px: 4列；< 900px: 1列
+        target_cols = max(1, min(4, w // 470))
+        if target_cols != getattr(self, "lib_columns", 2):
+            if hasattr(self, "_lib_resize_timer") and self._lib_resize_timer:
+                try:
+                    self.after_cancel(self._lib_resize_timer)
+                except Exception:
+                    pass
+            self._lib_resize_timer = self.after(120, lambda: self._apply_auto_columns(target_cols))
+
+    def _apply_auto_columns(self, cols: int):
+        """窗口拉伸自动适配列数，重排卡片"""
+        if getattr(self, "lib_columns", 2) == cols and self.lib_scroll.winfo_children():
             return
         self.lib_columns = cols
-        if hasattr(self, 'btn_col2') and hasattr(self, 'btn_col3'):
-            self.btn_col2.configure(
-                fg_color=COLOR_ACCENT if self.lib_columns == 2 else "#f1f5f9",
-                hover_color=COLOR_ACCENT_HOVER if self.lib_columns == 2 else "#e2e8f0",
-                text_color="#ffffff" if self.lib_columns == 2 else COLOR_TEXT_SUB
-            )
-            self.btn_col3.configure(
-                fg_color=COLOR_ACCENT if self.lib_columns == 3 else "#f1f5f9",
-                hover_color=COLOR_ACCENT_HOVER if self.lib_columns == 3 else "#e2e8f0",
-                text_color="#ffffff" if self.lib_columns == 3 else COLOR_TEXT_SUB
-            )
-        # 切换列数时彻底清空既有组件，杜绝残留幽灵卡片与碎片重叠
-        for w in self.lib_scroll.winfo_children():
-            try:
-                w.destroy()
-            except Exception:
-                pass
         if hasattr(self, '_current_library_items') and self._current_library_items:
+            for w in self.lib_scroll.winfo_children():
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
             self._render_library_cards(
                 self._current_library_items,
                 self.lib_total_items,
@@ -1326,6 +1330,10 @@ class CPMovieApp(ctk.CTk):
             )
         else:
             self._load_library_page()
+
+    def _set_library_columns(self, cols: int):
+        """兼容保留方法"""
+        self._apply_auto_columns(cols)
 
     def _switch_library_category(self, slug: str):
         self.lib_search_keyword = ""
@@ -1488,21 +1496,29 @@ class CPMovieApp(ctk.CTk):
         self._rendered_drawer_sids.clear()
         self._card_item_data.clear()
 
-        # 根据用户选择的视图动态配置列数 (双列 / 三列)
+        # 根据容器当前宽度智能自适应列数（默认拉伸自动计算，以 470px 舒适大宽度为准）
         cols = getattr(self, 'lib_columns', 2)
-        for c in range(3):
-            if c < cols:
-                self.lib_scroll.grid_columnconfigure(c, weight=1, uniform="lib_col")
-            else:
-                self.lib_scroll.grid_columnconfigure(c, weight=0)
+        if hasattr(self, "pages") and "library" in self.pages:
+            try:
+                cur_w = self.pages["library"].winfo_width()
+                if cur_w > 300:
+                    cols = max(1, min(4, cur_w // 470))
+                    self.lib_columns = cols
+            except Exception:
+                pass
 
-        # 舒适、宽敞、大气的海报与卡片规格 (彻底告别微型局促)
-        poster_w = 76 if cols == 2 else 66
-        poster_h = 104 if cols == 2 else 90
-        hdr_h = 118 if cols == 2 else 105
-        max_title_len = 22 if cols == 2 else 14
-        card_padx = 7 if cols == 2 else 5
-        card_pady = 6 if cols == 2 else 5
+        for c in range(cols):
+            self.lib_scroll.grid_columnconfigure(c, weight=1, uniform="lib_col")
+        for c in range(cols, 6):
+            self.lib_scroll.grid_columnconfigure(c, weight=0, uniform="")
+
+        # 保持刚刚固定下来的舒适、大气高规格海报与卡片尺寸，随拉伸自动填充适配
+        poster_w = 76
+        poster_h = 104
+        hdr_h = 118
+        max_title_len = 24
+        card_padx = 7
+        card_pady = 6
 
         # 待异步下载封面列表（避免并发产生24个无序线程造成卡顿）
         pending_posters = []
@@ -1574,12 +1590,12 @@ class CPMovieApp(ctk.CTk):
                 if not img_loaded and cover_url:
                     pending_posters.append((sid, cover_url, lbl_cover, (poster_w, poster_h)))
 
-                r_btns = ctk.CTkFrame(hdr, fg_color="transparent", width=140 if cols == 2 else 120)
+                r_btns = ctk.CTkFrame(hdr, fg_color="transparent", width=140)
                 r_btns.pack(side="right", padx=(8, 0), fill="y")
                 r_btns.pack_propagate(False)
 
                 btn_toggle = ctk.CTkButton(
-                    r_btns, text=f"选集下载 ({ep_val}集) ▾" if cols == 2 else f"选集 ({ep_val}集) ▾",
+                    r_btns, text=f"选集下载 ({ep_val}集) ▾",
                     height=36,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
                     fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
@@ -1621,7 +1637,7 @@ class CPMovieApp(ctk.CTk):
                 disp_title = title if len(title) <= max_title_len else title[:max_title_len - 1] + "…"
                 ctk.CTkLabel(
                     mid_col, text=f"《{disp_title}》",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=13 if cols == 2 else 12, weight="bold"),
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
                     text_color=COLOR_TEXT_MAIN, anchor="w"
                 ).pack(fill="x", pady=(2, 4))
 
@@ -3315,10 +3331,11 @@ class CPMovieApp(ctk.CTk):
         else:
             default_out_name = f"《{drama_name}》全集完整版长片.mp4"
 
+        drama_dir = self.get_current_drama_dir(drama_name)
         out_file = filedialog.asksaveasfilename(
             title="选择合并后的长片保存路径", defaultextension=".mp4",
             filetypes=[("MP4 视频", "*.mp4")], initialfile=default_out_name,
-            initialdir=self.default_output_dir
+            initialdir=drama_dir if os.path.exists(drama_dir) else self.default_download_dir
         )
         if not out_file:
             return
@@ -3419,8 +3436,12 @@ class CPMovieApp(ctk.CTk):
         f = getattr(self, "last_merged_file", "")
         if f and os.path.exists(f):
             os.system(f'explorer /select,"{os.path.abspath(f)}"')
-        elif os.path.exists(self.default_output_dir):
-            os.startfile(self.default_output_dir)
+        else:
+            cur = self.get_current_drama_dir()
+            if os.path.exists(cur):
+                os.startfile(cur)
+            elif os.path.exists(self.default_download_dir):
+                os.startfile(self.default_download_dir)
 
     # =========================================================================
     # 模块 4: 对标 YouTube 头部爆款 1280x720 工业级封面工坊 (完全重构版)
@@ -4152,11 +4173,13 @@ class CPMovieApp(ctk.CTk):
             return
         drama_name = self.current_drama_title or "短剧"
         default_thumb_name = f"《{drama_name}》_YouTube爆款封面_1280x720.jpg"
+        save_target_dir = self.get_current_drama_dir(drama_name)
+        os.makedirs(save_target_dir, exist_ok=True)
         f = filedialog.asksaveasfilename(
             title="保存 YouTube 爆款封面", defaultextension=".jpg",
             filetypes=[("JPEG 图像 (*.jpg)", "*.jpg"), ("PNG 图像 (*.png)", "*.png"), ("所有文件", "*.*")],
             initialfile=default_thumb_name,
-            initialdir=self.default_output_dir
+            initialdir=save_target_dir
         )
         if f:
             try:
@@ -4174,8 +4197,12 @@ class CPMovieApp(ctk.CTk):
         f = getattr(self, "last_saved_thumb", "")
         if f and os.path.exists(f):
             os.system(f'explorer /select,"{os.path.abspath(f)}"')
-        elif os.path.exists(self.default_output_dir):
-            os.startfile(self.default_output_dir)
+        else:
+            cur = self.get_current_drama_dir()
+            if os.path.exists(cur):
+                os.startfile(cur)
+            elif os.path.exists(self.default_download_dir):
+                os.startfile(self.default_download_dir)
 
     def _on_copy_thumb_prompt(self):
         """一键复制当前 AI 场景生图的完整标准英文提示词到系统剪贴板"""
@@ -4330,12 +4357,12 @@ class CPMovieApp(ctk.CTk):
             if not self.current_thumbnail:
                 self._on_generate_thumbnail()
 
-            # 3. 确定材料包输出目录：直接导出至默认素材目录，一键极速直出，无需反复弹窗
-            base_mat_dir = getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials"))
-            os.makedirs(base_mat_dir, exist_ok=True)
+            # 3. 确定材料包输出目录：直接导出至该短剧的下载目录下，下载在哪里看，导出资料就在哪里！
+            drama_dir = self.get_current_drama_dir(drama_title)
+            os.makedirs(drama_dir, exist_ok=True)
             safe_dname = clean_title(drama_title) or "短剧"
             suggested_folder_name = f"《{safe_dname}》_封面全套材料包"
-            pkg_dir = os.path.join(base_mat_dir, suggested_folder_name)
+            pkg_dir = os.path.join(drama_dir, suggested_folder_name)
             os.makedirs(pkg_dir, exist_ok=True)
 
             # 4. 执行材料包一键生成与打包
@@ -4390,20 +4417,16 @@ class CPMovieApp(ctk.CTk):
         f = getattr(self, "last_materials_dir", "")
         if f and os.path.exists(f):
             os.startfile(f)
-        elif hasattr(self, "default_materials_dir") and os.path.exists(self.default_materials_dir):
-            os.startfile(self.default_materials_dir)
-        elif os.path.exists(self.default_output_dir):
-            os.startfile(self.default_output_dir)
+            return
+        cur = self.get_current_drama_dir()
+        if os.path.exists(cur):
+            os.startfile(cur)
+        elif os.path.exists(self.default_download_dir):
+            os.startfile(self.default_download_dir)
 
     def _on_change_materials_dir(self):
-        d = filedialog.askdirectory(title="选择封面素材默认导出目录", initialdir=self.default_materials_dir, parent=self)
-        if d:
-            self.default_materials_dir = d
-            if hasattr(self, "set_entry_mat_dir"):
-                self.set_entry_mat_dir.delete(0, "end")
-                self.set_entry_mat_dir.insert(0, d)
-            self._save_app_settings()
-            self.show_toast("✅ 封面素材默认导出目录已永久保存！")
+        # 统一使用单一工作区与下载设置
+        self._on_change_download_dir()
 
     # =========================================================================
     # 模块 5: 视频文案资料包 (YouTube 中英双语发布套件)
@@ -4809,12 +4832,14 @@ class CPMovieApp(ctk.CTk):
             return
         drama_name = self.current_drama_title or "短剧"
         default_name = f"《{drama_name}》_YouTube全套发布资料包.txt"
+        save_target_dir = self.get_current_drama_dir(drama_name)
+        os.makedirs(save_target_dir, exist_ok=True)
         f = filedialog.asksaveasfilename(
             title="导出 YouTube 发布文案资料包",
             defaultextension=".txt",
             filetypes=[("文本文件 (*.txt)", "*.txt"), ("所有文件", "*.*")],
             initialfile=default_name,
-            initialdir=self.default_output_dir
+            initialdir=save_target_dir
         )
         if f:
             try:
@@ -5447,13 +5472,23 @@ class CPMovieApp(ctk.CTk):
     def _on_auto_load_upstream_assets(self):
         drama_name = self.entry_pub_drama.get().strip() or self.current_drama_title or "短剧"
         
-        # 1. 查找视频长片
+        # 1. 查找视频长片（优先短剧下载目录与材料包，下载在哪里看，导出资料就在哪里）
+        drama_dir = self.get_current_drama_dir(drama_name)
+        materials_pkg = os.path.join(drama_dir, f"《{clean_title(drama_name)}》_封面全套材料包")
+        search_dirs = [drama_dir, materials_pkg, self.default_download_dir, getattr(self, "default_output_dir", "")]
+
         candidate_vid = getattr(self, "last_merged_file", "")
         if not candidate_vid or not os.path.exists(candidate_vid):
-            # 扫描 output 目录寻找同名长片
-            for f in os.listdir(self.default_output_dir):
-                if f.endswith(".mp4") and (drama_name in f or "FullMovie" in f):
-                    candidate_vid = os.path.join(self.default_output_dir, f)
+            for s_dir in search_dirs:
+                if s_dir and os.path.exists(s_dir):
+                    try:
+                        for f in os.listdir(s_dir):
+                            if f.endswith(".mp4") and (drama_name in f or "FullMovie" in f or "长片" in f or "完整版" in f):
+                                candidate_vid = os.path.join(s_dir, f)
+                                break
+                    except Exception:
+                        pass
+                if candidate_vid:
                     break
         if candidate_vid and os.path.exists(candidate_vid):
             self.entry_pub_video.delete(0, "end")
@@ -5462,9 +5497,16 @@ class CPMovieApp(ctk.CTk):
         # 2. 查找 1280x720 封面
         candidate_cov = getattr(self, "last_saved_thumb", "")
         if not candidate_cov or not os.path.exists(candidate_cov):
-            for f in os.listdir(self.default_output_dir):
-                if f.endswith((".jpg", ".png")) and (drama_name in f or "封面" in f or "Cover" in f):
-                    candidate_cov = os.path.join(self.default_output_dir, f)
+            for s_dir in [materials_pkg, drama_dir, self.default_download_dir, getattr(self, "default_output_dir", "")]:
+                if s_dir and os.path.exists(s_dir):
+                    try:
+                        for f in os.listdir(s_dir):
+                            if f.endswith((".jpg", ".png")) and (drama_name in f or "封面" in f or "Cover" in f or "02_" in f or "1280x720" in f):
+                                candidate_cov = os.path.join(s_dir, f)
+                                break
+                    except Exception:
+                        pass
+                if candidate_cov:
                     break
         if candidate_cov and os.path.exists(candidate_cov):
             self.entry_pub_cover.delete(0, "end")
@@ -5500,20 +5542,25 @@ class CPMovieApp(ctk.CTk):
             self.entry_pub_tags.insert(0, gen["yt_tags_str"])
 
     def _on_browse_pub_video(self):
+        drama_dir = self.get_current_drama_dir()
+        init_dir = drama_dir if os.path.exists(drama_dir) else self.default_download_dir
         f = filedialog.askopenfilename(
             title="选择待发布的完整长片视频",
             filetypes=[("视频文件 (*.mp4;*.mkv;*.mov)", "*.mp4;*.mkv;*.mov"), ("所有文件", "*.*")],
-            initialdir=self.default_output_dir
+            initialdir=init_dir
         )
         if f:
             self.entry_pub_video.delete(0, "end")
             self.entry_pub_video.insert(0, f)
 
     def _on_browse_pub_cover(self):
+        drama_dir = self.get_current_drama_dir()
+        materials_pkg = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_封面全套材料包")
+        init_dir = materials_pkg if os.path.exists(materials_pkg) else (drama_dir if os.path.exists(drama_dir) else self.default_download_dir)
         f = filedialog.askopenfilename(
             title="选择 1280x720 爆款封面图片",
             filetypes=[("图片文件 (*.jpg;*.jpeg;*.png)", "*.jpg;*.jpeg;*.png"), ("所有文件", "*.*")],
-            initialdir=self.default_output_dir
+            initialdir=init_dir
         )
         if f:
             self.entry_pub_cover.delete(0, "end")
@@ -6024,7 +6071,7 @@ class CPMovieApp(ctk.CTk):
         ctk.CTkLabel(r_th, text="(建议 3~5 线程，兼顾带宽速度与防接口风控)", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left")
 
         # ---------------------------------------------------------------------
-        # 3. 存储目录与文件归档
+        # 3. 短剧工作区与文件存储目录（统一单一设置，下载与资料同处归档）
         # ---------------------------------------------------------------------
         card_dir = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         card_dir.pack(fill="x", pady=(0, 10))
@@ -6033,7 +6080,7 @@ class CPMovieApp(ctk.CTk):
         cd_hdr.pack(fill="x", padx=16, pady=(16, 10))
 
         ctk.CTkLabel(
-            cd_hdr, text="📁 存储目录与文件归档",
+            cd_hdr, text="📁 短剧统一存储工作区与文件归档",
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left")
@@ -6041,25 +6088,40 @@ class CPMovieApp(ctk.CTk):
         dir_box = ctk.CTkFrame(card_dir, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         dir_box.pack(fill="x", padx=16, pady=(0, 14))
 
-        # 下载保存目录
-        ctk.CTkLabel(dir_box, text="分集短剧默认下载保存目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(10, 2))
+        ctk.CTkLabel(
+            dir_box, text="短剧下载与导出资料统一保存目录:",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        ).pack(anchor="w", padx=14, pady=(12, 4))
+
         r_dir = ctk.CTkFrame(dir_box, fg_color="transparent")
-        r_dir.pack(fill="x", padx=14, pady=(0, 8))
-        self.set_entry_dir = ctk.CTkEntry(r_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        r_dir.pack(fill="x", padx=14, pady=(0, 6))
+
+        self.set_entry_dir = ctk.CTkEntry(r_dir, height=34, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.set_entry_dir.insert(0, self.default_download_dir)
         self.set_entry_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_dir, text="📂 更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_download_dir).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(r_dir, text="↗ 打开", width=65, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=lambda: os.startfile(self.default_download_dir) if os.path.exists(self.default_download_dir) else None).pack(side="left")
+        self.set_entry_mat_dir = self.set_entry_dir  # 保持属性兼容，避免旧引用报错
 
-        # 封面素材导出目录
-        ctk.CTkLabel(dir_box, text="爆款封面素材与提示词导出目录:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(6, 2))
-        r_mat_dir = ctk.CTkFrame(dir_box, fg_color="transparent")
-        r_mat_dir.pack(fill="x", padx=14, pady=(0, 12))
-        self.set_entry_mat_dir = ctk.CTkEntry(r_mat_dir, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        self.set_entry_mat_dir.insert(0, getattr(self, "default_materials_dir", os.path.join(self.default_output_dir, "materials")))
-        self.set_entry_mat_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ctk.CTkButton(r_mat_dir, text="📂 更改目录", width=85, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_change_materials_dir).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(r_mat_dir, text="↗ 打开", width=65, height=32, fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_open_materials_dir).pack(side="left")
+        ctk.CTkButton(
+            r_dir, text="📂 更改目录", width=95, height=34,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
+            command=self._on_change_download_dir
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            r_dir, text="↗ 打开工作区", width=95, height=34,
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
+            command=lambda: os.startfile(self.default_download_dir) if os.path.exists(self.default_download_dir) else None
+        ).pack(side="left")
+
+        ctk.CTkLabel(
+            dir_box,
+            text="💡 分集视频、导出的封面素材、文案资料包及长片均保存在此目录下的对应短剧文件夹中，下载与资料统一管理。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(anchor="w", padx=14, pady=(0, 12))
 
         # 全局操作底栏
         r_mat_acts = ctk.CTkFrame(card_dir, fg_color="transparent")
@@ -6175,13 +6237,24 @@ class CPMovieApp(ctk.CTk):
             pass
 
     def _on_change_download_dir(self):
-        f = filedialog.askdirectory(title="选择分集默认下载保存目录", parent=self)
+        f = filedialog.askdirectory(title="选择短剧工作区与文件保存目录", parent=self)
         if f:
             self.default_download_dir = f
-            self.set_entry_dir.delete(0, "end")
-            self.set_entry_dir.insert(0, f)
+            self.default_output_dir = os.path.join(f, "output")
+            self.default_materials_dir = f
+            try:
+                os.makedirs(f, exist_ok=True)
+                os.makedirs(self.default_output_dir, exist_ok=True)
+            except Exception:
+                pass
+            if hasattr(self, "set_entry_dir"):
+                self.set_entry_dir.delete(0, "end")
+                self.set_entry_dir.insert(0, f)
+            if hasattr(self, "set_entry_mat_dir") and self.set_entry_mat_dir != self.set_entry_dir:
+                self.set_entry_mat_dir.delete(0, "end")
+                self.set_entry_mat_dir.insert(0, f)
             self._save_app_settings()
-            self.show_toast("✅ 分集默认下载保存目录已永久保存！")
+            self.show_toast(f"✅ 统一工作区目录已更新为: {f}")
 
     def _on_save_app_settings_btn(self):
         """用户主动点击【保存常规设置】按钮"""
@@ -6189,12 +6262,15 @@ class CPMovieApp(ctk.CTk):
             d = self.set_entry_dir.get().strip()
             if d:
                 self.default_download_dir = d
-        if hasattr(self, "set_entry_mat_dir"):
-            m = self.set_entry_mat_dir.get().strip()
-            if m:
-                self.default_materials_dir = m
+                self.default_output_dir = os.path.join(d, "output")
+                self.default_materials_dir = d
+                try:
+                    os.makedirs(d, exist_ok=True)
+                    os.makedirs(self.default_output_dir, exist_ok=True)
+                except Exception:
+                    pass
         self._save_app_settings()
-        self.show_toast("✅ 全局目录与常规配置已永久保存！升级与重构永不丢失")
+        self.show_toast("✅ 统一短剧工作区与配置已永久保存！")
 
     def _auto_ensure_hongguo_auth(self):
         """全自动在启动时静默获取并激活最新官方授权凭据，用户完全无需手动操作"""
