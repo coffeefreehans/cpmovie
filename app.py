@@ -3485,19 +3485,44 @@ class CPMovieApp(ctk.CTk):
                 self._thumb_tab_export.pack(fill="both", expand=True)
             for k, b in self._thumb_tab_btns.items():
                 if k == tab_name:
-                    b.configure(fg_color="#ffffff", text_color=COLOR_ACCENT, font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"))
+                    b.configure(
+                        fg_color=COLOR_ACCENT,
+                        hover_color=COLOR_ACCENT_HOVER,
+                        text_color="#ffffff",
+                        font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold")
+                    )
                 else:
-                    b.configure(fg_color="transparent", text_color=COLOR_TEXT_MUTED, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+                    b.configure(
+                        fg_color="transparent",
+                        hover_color="#e5e7eb",
+                        text_color=COLOR_TEXT_MAIN,
+                        font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+                    )
 
-        b1 = ctk.CTkButton(tab_nav, text="🤖 AI 生图", width=125, height=28, corner_radius=6, command=lambda: _switch_thumb_tab("ai"))
+        b1 = ctk.CTkButton(
+            tab_nav, text="🤖 AI 生图", width=125, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_thumb_tab("ai")
+        )
         b1.pack(side="left", padx=3, pady=4)
         self._thumb_tab_btns["ai"] = b1
 
-        b2 = ctk.CTkButton(tab_nav, text="🎨 标题与图层", width=135, height=28, corner_radius=6, command=lambda: _switch_thumb_tab("layers"))
+        b2 = ctk.CTkButton(
+            tab_nav, text="🎨 标题与图层", width=135, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_thumb_tab("layers")
+        )
         b2.pack(side="left", padx=3, pady=4)
         self._thumb_tab_btns["layers"] = b2
 
-        b3 = ctk.CTkButton(tab_nav, text="📦 导出工程", width=125, height=28, corner_radius=6, command=lambda: _switch_thumb_tab("export"))
+        b3 = ctk.CTkButton(
+            tab_nav, text="📦 导出工程", width=125, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_thumb_tab("export")
+        )
         b3.pack(side="left", padx=3, pady=4)
         self._thumb_tab_btns["export"] = b3
 
@@ -4473,23 +4498,53 @@ class CPMovieApp(ctk.CTk):
                 self._seo_tab_raw.pack(fill="both", expand=True)
             for k, b in self._seo_tab_btns.items():
                 if k == tab_name:
-                    b.configure(fg_color="#ffffff", text_color=COLOR_ACCENT, font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"))
+                    b.configure(
+                        fg_color=COLOR_ACCENT,
+                        hover_color=COLOR_ACCENT_HOVER,
+                        text_color="#ffffff",
+                        font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold")
+                    )
                 else:
-                    b.configure(fg_color="transparent", text_color=COLOR_TEXT_MUTED, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+                    b.configure(
+                        fg_color="transparent",
+                        hover_color="#e5e7eb",
+                        text_color=COLOR_TEXT_MAIN,
+                        font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+                    )
 
-        t1 = ctk.CTkButton(seo_nav, text="🏷️ 推荐爆款标题", width=130, height=28, corner_radius=6, command=lambda: _switch_seo_tab("titles"))
+        t1 = ctk.CTkButton(
+            seo_nav, text="🏷️ 推荐爆款标题", width=140, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_seo_tab("titles")
+        )
         t1.pack(side="left", padx=3, pady=4)
         self._seo_tab_btns["titles"] = t1
 
-        t2 = ctk.CTkButton(seo_nav, text="📝 中英简介与标签", width=140, height=28, corner_radius=6, command=lambda: _switch_seo_tab("descs"))
+        t2 = ctk.CTkButton(
+            seo_nav, text="📝 中英简介与标签", width=150, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_seo_tab("descs")
+        )
         t2.pack(side="left", padx=3, pady=4)
         self._seo_tab_btns["descs"] = t2
 
-        t3 = ctk.CTkButton(seo_nav, text="🤖 AI 智能文案改写", width=140, height=28, corner_radius=6, command=lambda: _switch_seo_tab("ai"))
+        t3 = ctk.CTkButton(
+            seo_nav, text="🤖 AI 智能文案改写", width=150, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_seo_tab("ai")
+        )
         t3.pack(side="left", padx=3, pady=4)
         self._seo_tab_btns["ai"] = t3
 
-        t4 = ctk.CTkButton(seo_nav, text="📦 资料包全文预览", width=140, height=28, corner_radius=6, command=lambda: _switch_seo_tab("raw"))
+        t4 = ctk.CTkButton(
+            seo_nav, text="📦 资料包全文预览", width=150, height=28, corner_radius=6,
+            fg_color="transparent", hover_color="#e5e7eb", text_color=COLOR_TEXT_MAIN,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=lambda: _switch_seo_tab("raw")
+        )
         t4.pack(side="left", padx=3, pady=4)
         self._seo_tab_btns["raw"] = t4
 
