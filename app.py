@@ -258,16 +258,14 @@ class CPMovieApp(ctk.CTk):
         self._rendered_drawer_sids: Set[str] = set()
         self._card_item_data: Dict[str, Dict] = {}
 
-        # 全局短剧联动上下文（从片库选集下载自动贯通各模块，默认初始化示例短剧）
-        self.current_drama_title: str = "首辅娇娘"
-        self.current_drama_id: str = "7411681289178975282"
-        self.current_drama_ep_count: int = 69
+        # 全局短剧联动上下文（支持下载入列与片库自定义活跃短剧贯通）
+        self.custom_active_dramas: Dict[str, Dict] = {}
+        self.current_drama_title: str = ""
+        self.current_drama_id: str = ""
+        self.current_drama_ep_count: int = 0
         self._merger_selected_drama: Optional[str] = None
         self._last_save_merge_dir: Optional[str] = None
-        sample_cover = os.path.join(current_dir, "test_shoufu_v2.jpg")
-        if not os.path.exists(sample_cover):
-            sample_cover = os.path.join(current_dir, "test_shoufu.jpg")
-        self.current_drama_cover_path: str = sample_cover if os.path.exists(sample_cover) else ""
+        self.current_drama_cover_path: str = ""
         self.current_drama_save_dir: str = ""
         self.current_dl_drama_filter: str = ""
         self._last_loaded_merger_drama: str = ""
@@ -543,6 +541,7 @@ class CPMovieApp(ctk.CTk):
             self._sync_drama_to_merger_ui()
         elif page_id == "thumb":
             self._sync_drama_to_thumb_ui()
+            self.safe_after(self._on_generate_thumbnail)
         elif page_id == "seo":
             self._sync_drama_to_seo_ui()
         elif page_id == "publish":
@@ -564,6 +563,26 @@ class CPMovieApp(ctk.CTk):
         self.current_drama_save_dir = save_dir or os.path.join(self.default_download_dir, safe_title)
         if cover_path and os.path.exists(cover_path):
             self.current_drama_cover_path = cover_path
+
+        # 注册并维护全局活跃自定义短剧列表（未下载短剧通过片库选定后永久入列）
+        if not hasattr(self, "custom_active_dramas"):
+            self.custom_active_dramas = {}
+        if safe_title not in self.custom_active_dramas:
+            self.custom_active_dramas[safe_title] = {
+                "title": safe_title,
+                "series_id": series_id,
+                "ep_count": ep_count,
+                "save_dir": self.current_drama_save_dir,
+                "cover_url": cover_url,
+                "cover_path": cover_path
+            }
+        else:
+            if ep_count > 0:
+                self.custom_active_dramas[safe_title]["ep_count"] = ep_count
+            if series_id:
+                self.custom_active_dramas[safe_title]["series_id"] = series_id
+            if cover_path:
+                self.custom_active_dramas[safe_title]["cover_path"] = cover_path
 
         # 缓存高清海报
         if series_id:
@@ -764,7 +783,7 @@ class CPMovieApp(ctk.CTk):
         return items
 
     def _open_drama_in_thumb_studio(self, item: Dict):
-        """直接从片库或抽屉无缝打开封面工坊，无需提前下载视频！"""
+        """直接从片库无缝选定短剧打开封面工坊，成为自定义短剧，无需提前下载视频！"""
         sid = str(item.get("series_id", ""))
         title = item.get("title", "短剧")
         cover_url = item.get("cover", "")
@@ -777,31 +796,69 @@ class CPMovieApp(ctk.CTk):
             except Exception:
                 pass
 
+        clean_t = clean_title(title)
+        if not hasattr(self, "custom_active_dramas"):
+            self.custom_active_dramas = {}
+        self.custom_active_dramas[clean_t] = {
+            "title": clean_t,
+            "series_id": sid,
+            "ep_count": ep_cnt,
+            "save_dir": os.path.join(self.default_download_dir, clean_t),
+            "cover_url": cover_url,
+            "cover_path": orig_path if os.path.exists(orig_path) else "",
+            "is_custom": True
+        }
+
         self.set_current_active_drama(
             series_id=sid,
-            title=title,
+            title=clean_t,
             ep_count=ep_cnt,
+            cover_url=cover_url,
             cover_path=orig_path if os.path.exists(orig_path) else ""
         )
-        self._sync_drama_to_thumb_ui()
+        self._last_loaded_thumb_drama = ""
         self._switch_page("thumb")
-        self.show_toast(f"🎨 已将《{title}》载入爆款封面工坊！")
+        self._sync_drama_to_thumb_ui()
+        self.show_toast(f"🎨 已将《{clean_t}》选定为自定义短剧并载入封面工坊！")
 
     def _open_drama_in_seo_studio(self, item: Dict):
-        """从片库卡片点击【生成资料】，无缝切换至视频文案资料并自动选定此剧生成全套资料！"""
+        """从片库卡片点击【生成资料】，选定短剧成为自定义短剧，无缝切换至视频文案资料！"""
         sid = str(item.get("series_id", ""))
         title = item.get("title", "短剧")
         ep_cnt = item.get("episode_count", 30)
+        cover_url = item.get("cover", "")
+
+        orig_path = os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg")
+        if not os.path.exists(orig_path) and cover_url:
+            try:
+                load_or_cache_cover_image(sid, cover_url, self.lib_cache_dir, (80, 112))
+            except Exception:
+                pass
+
+        clean_t = clean_title(title)
+        if not hasattr(self, "custom_active_dramas"):
+            self.custom_active_dramas = {}
+        self.custom_active_dramas[clean_t] = {
+            "title": clean_t,
+            "series_id": sid,
+            "ep_count": ep_cnt,
+            "save_dir": os.path.join(self.default_download_dir, clean_t),
+            "cover_url": cover_url,
+            "cover_path": orig_path if os.path.exists(orig_path) else "",
+            "is_custom": True
+        }
 
         self.set_current_active_drama(
             series_id=sid,
-            title=title,
-            ep_count=ep_cnt
+            title=clean_t,
+            ep_count=ep_cnt,
+            cover_url=cover_url,
+            cover_path=orig_path if os.path.exists(orig_path) else ""
         )
         self._last_loaded_seo_drama = ""
         self._switch_page("seo")
         self._sync_drama_to_seo_ui()
-        self.show_toast(f"✨ 已选定《{title}》并生成出海视频文案资料！")
+        self.show_toast(f"✨ 已将《{clean_t}》选定为自定义短剧并生成文案资料！")
 
     def _generate_drama_materials_direct(self, it: Dict, btn_widget=None):
         """片库卡片一键直出全套出海资料（文案、1280x720爆款封面、提示词、海报）"""
@@ -880,14 +937,23 @@ class CPMovieApp(ctk.CTk):
         self.show_toast(f"🔄 已重新将《{drama_title}》的异常任务加入队列！")
 
     def get_all_available_dramas(self) -> List[Dict]:
-        """聚合任务队列与本地 downloads 目录中所有的短剧列表"""
+        """聚合自定义选定短剧、下载队列、本地已下载目录与收藏夹所有的短剧列表"""
         dramas = {}
-        if self.current_drama_title:
+
+        # 1. 优先聚合自定义从片库选定的短剧 (点击生成资料/生成封面加入，未下载也可直接操作)
+        if hasattr(self, "custom_active_dramas"):
+            for title, d in self.custom_active_dramas.items():
+                if title:
+                    dramas[title] = dict(d)
+
+        # 2. 当前活跃短剧
+        if self.current_drama_title and self.current_drama_title not in dramas:
             dramas[self.current_drama_title] = {
                 "title": self.current_drama_title,
                 "series_id": self.current_drama_id,
                 "ep_count": self.current_drama_ep_count,
-                "save_dir": self.current_drama_save_dir
+                "save_dir": self.current_drama_save_dir,
+                "cover_path": getattr(self, "current_drama_cover_path", "")
             }
 
         for t in self.download_mgr.tasks.values():
@@ -902,22 +968,26 @@ class CPMovieApp(ctk.CTk):
                 dramas[t.series_title]["ep_count"] = max(dramas[t.series_title]["ep_count"], t.ep_index)
 
         if os.path.exists(self.default_download_dir):
+            ignore_names = {"output", "cache", "materials", "tmp", "temp", "logs", "__pycache__"}
             for name in os.listdir(self.default_download_dir):
+                if name.lower() in ignore_names:
+                    continue
                 fp = os.path.join(self.default_download_dir, name)
                 if os.path.isdir(fp):
                     c_title = clean_title(name)
-                    if c_title:
+                    if c_title and c_title.lower() not in ignore_names:
                         mp4s = [f for f in os.listdir(fp) if f.lower().endswith(('.mp4', '.mkv', '.ts')) and not f.endswith('.tmp')]
-                        if c_title not in dramas:
-                            dramas[c_title] = {
-                                "title": c_title,
-                                "series_id": "",
-                                "ep_count": len(mp4s),
-                                "save_dir": fp
-                            }
-                        else:
-                            if dramas[c_title]["ep_count"] == 0:
-                                dramas[c_title]["ep_count"] = len(mp4s)
+                        if mp4s:
+                            if c_title not in dramas:
+                                dramas[c_title] = {
+                                    "title": c_title,
+                                    "series_id": "",
+                                    "ep_count": len(mp4s),
+                                    "save_dir": fp
+                                }
+                            else:
+                                if dramas[c_title]["ep_count"] == 0:
+                                    dramas[c_title]["ep_count"] = len(mp4s)
 
         for fav in self.get_favorites_list():
             t = fav.get("title")
@@ -1009,10 +1079,23 @@ class CPMovieApp(ctk.CTk):
 
         if hasattr(self, "combo_thumb_drama"):
             self.combo_thumb_drama.configure(values=m_vals)
-            if cur_choice in m_vals:
+            matched_thumb = next((v for v in m_vals if f"《{self.current_drama_title}》" in v), None) if self.current_drama_title else None
+            if matched_thumb:
+                self.combo_thumb_drama.set(matched_thumb)
+            elif cur_choice in m_vals:
                 self.combo_thumb_drama.set(cur_choice)
             elif m_vals:
                 self.combo_thumb_drama.set(m_vals[0])
+
+        if hasattr(self, "combo_seo_drama"):
+            self.combo_seo_drama.configure(values=m_vals)
+            matched_seo = next((v for v in m_vals if f"《{self.current_drama_title}》" in v), None) if self.current_drama_title else None
+            if matched_seo:
+                self.combo_seo_drama.set(matched_seo)
+            elif cur_choice in m_vals:
+                self.combo_seo_drama.set(cur_choice)
+            elif m_vals:
+                self.combo_seo_drama.set(m_vals[0])
 
     def _sync_drama_to_download_ui(self):
         if hasattr(self, "lbl_dl_current_drama"):
@@ -1038,28 +1121,43 @@ class CPMovieApp(ctk.CTk):
             return
         if not self.current_drama_title:
             return
-        if self._last_loaded_thumb_drama == self.current_drama_title:
-            return
 
         self.thumb_drama_lbl.configure(text=f"📺 《{self.current_drama_title}》")
+        if hasattr(self, "combo_thumb_drama"):
+            cur_vals = self.combo_thumb_drama.cget("values")
+            for v in cur_vals:
+                if f"《{self.current_drama_title}》" in v:
+                    self.combo_thumb_drama.set(v)
+                    break
+
         if hasattr(self, "entry_thumb_main_title"):
             self.entry_thumb_main_title.delete(0, "end")
             self.entry_thumb_main_title.insert(0, self.current_drama_title)
 
-        t = self.current_drama_title or ""
-        rec_genre = "都市豪门"
-        if any(k in t for k in ["娇娘", "首辅", "王妃", "医妃", "皇后", "陛下", "国风", "锦绣", "庶女", "嫡女"]):
-            rec_genre = "古装宫廷"
-        elif any(k in t for k in ["修仙", "神皇", "仙尊", "老魔", "长生", "九天", "逆天", "太古"]):
-            rec_genre = "修仙玄幻"
-        elif any(k in t for k in ["战神", "修罗", "龙王", "兵王", "归来", "无敌"]):
-            rec_genre = "战神修罗"
+        if hasattr(self, "entry_thumb_badge_text"):
+            ep_c = self.current_drama_ep_count
+            default_badge = "持续更新中......" if ep_c == 0 else f"1-{ep_c} 纯享合集"
+            cur_b = self.entry_thumb_badge_text.get().strip()
+            if not cur_b or "纯享合集" in cur_b or "持续更新" in cur_b:
+                self.entry_thumb_badge_text.delete(0, "end")
+                self.entry_thumb_badge_text.insert(0, default_badge)
+
+        # 智能匹配题材并动态生成剧集专属提示词（AI / 剧集语义视觉解构双引擎）
+        cur_genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else ""
+        matched_genre, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(self.current_drama_title, preferred_genre=cur_genre)
 
         if hasattr(self, "combo_thumb_genre"):
             genre_list = list(GENRE_PROMPTS.keys())
-            if rec_genre in genre_list:
-                self.combo_thumb_genre.set(rec_genre)
-            self._on_thumb_genre_changed(self.combo_thumb_genre.get())
+            if matched_genre in genre_list:
+                self.combo_thumb_genre.set(matched_genre)
+
+        if hasattr(self, "entry_thumb_prompt"):
+            self.entry_thumb_prompt.delete(0, "end")
+            self.entry_thumb_prompt.insert(0, cn_prompt)
+
+        # 换剧时重置上一部剧的背景与旧立绘缓存
+        self.custom_ai_bg = None
+        self.char_img_obj = None
 
         series_id = self.current_drama_id
         cutout_cache = os.path.join(self.lib_cache_dir, f"{series_id}_cutout.png") if series_id else ""
@@ -1125,14 +1223,19 @@ class CPMovieApp(ctk.CTk):
             return
         if not self.current_drama_title:
             return
-        if self._last_loaded_seo_drama == self.current_drama_title:
-            return
+
+        if hasattr(self, "combo_seo_drama"):
+            cur_vals = self.combo_seo_drama.cget("values")
+            for v in cur_vals:
+                if f"《{self.current_drama_title}》" in v:
+                    self.combo_seo_drama.set(v)
+                    break
 
         self.entry_seo_cn.delete(0, "end")
         self.entry_seo_cn.insert(0, self.current_drama_title)
         if hasattr(self, "entry_seo_ep"):
             self.entry_seo_ep.delete(0, "end")
-            self.entry_seo_ep.insert(0, str(self.current_drama_ep_count or 86))
+            self.entry_seo_ep.insert(0, str(self.current_drama_ep_count or 80))
         self._last_loaded_seo_drama = self.current_drama_title
         self._on_generate_seo()
 
@@ -1240,8 +1343,38 @@ class CPMovieApp(ctk.CTk):
                 series_id=match.get("series_id", ""),
                 title=match["title"],
                 ep_count=match.get("ep_count", 0),
+                save_dir=match.get("save_dir", ""),
+                cover_path=match.get("cover_path", "")
+            )
+        else:
+            self.set_current_active_drama(
+                series_id="",
+                title=title,
+                ep_count=0
+            )
+        self._last_loaded_thumb_drama = ""
+        self._sync_drama_to_thumb_ui()
+
+    def _on_seo_select_drama(self, choice: str):
+        m = re.search(r"《(.*?)》", choice)
+        title = m.group(1) if m else choice
+        dramas = self.get_all_available_dramas()
+        match = next((d for d in dramas if d["title"] == title), None)
+        if match:
+            self.set_current_active_drama(
+                series_id=match.get("series_id", ""),
+                title=match["title"],
+                ep_count=match.get("ep_count", 0),
                 save_dir=match.get("save_dir", "")
             )
+        else:
+            self.set_current_active_drama(
+                series_id="",
+                title=title,
+                ep_count=0
+            )
+        self._last_loaded_seo_drama = ""
+        self._sync_drama_to_seo_ui()
 
     # =========================================================================
     # 模块 1: 红果在线短剧片库 (片库浏览 + 细分题材 + 分页 + 高清封面 + 选集下载)
@@ -1623,9 +1756,9 @@ class CPMovieApp(ctk.CTk):
             self.lib_scroll.grid_columnconfigure(c, weight=0, uniform="")
 
         # 保持刚刚固定下来的舒适、大气高规格海报与卡片尺寸，随拉伸自动填充适配
-        poster_w = 76
-        poster_h = 104
-        hdr_h = 118
+        poster_w = 78
+        poster_h = 106
+        hdr_h = 120
         max_title_len = 24
         card_padx = 7
         card_pady = 6
@@ -1706,28 +1839,38 @@ class CPMovieApp(ctk.CTk):
 
                 btn_toggle = ctk.CTkButton(
                     r_btns, text=f"选集下载 ({ep_val}集) ▾",
-                    height=32,
+                    height=28,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
                     fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
                     corner_radius=6
                 )
-                btn_toggle.pack(fill="x", pady=(0, 4))
+                btn_toggle.pack(fill="x", pady=(0, 3))
 
                 btn_gen_data = ctk.CTkButton(
                     r_btns, text="✨ 生成资料",
-                    height=30,
+                    height=26,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
                     fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
                     corner_radius=6
                 )
-                btn_gen_data.pack(fill="x", pady=(0, 4))
+                btn_gen_data.pack(fill="x", pady=(0, 3))
                 btn_gen_data.configure(command=lambda it=it: self._open_drama_in_seo_studio(it))
+
+                btn_gen_thumb = ctk.CTkButton(
+                    r_btns, text="🎨 生成封面",
+                    height=26,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                    fg_color="#0284c7", hover_color="#0369a1", text_color="#ffffff",
+                    corner_radius=6
+                )
+                btn_gen_thumb.pack(fill="x", pady=(0, 3))
+                btn_gen_thumb.configure(command=lambda it=it: self._open_drama_in_thumb_studio(it))
 
                 is_fav = self.is_favorite(sid)
                 btn_fav = ctk.CTkButton(
                     r_btns,
                     text="★ 收藏" if is_fav else "☆ 收藏",
-                    height=26,
+                    height=22,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11),
                     fg_color=COLOR_WARNING_LIGHT if is_fav else "#ffffff",
                     hover_color="#fefce8" if is_fav else "#f9fafb",
@@ -3734,8 +3877,17 @@ class CPMovieApp(ctk.CTk):
             card_ai, height=34, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             placeholder_text="画面描述 (留空则使用官方超清标准提示词)..."
         )
-        self.entry_thumb_prompt.insert(0, "华美宫殿长廊、落日余晖、英武帝王与倾城佳人、金丝软烟罗、古风唯美大片")
+        _, p_init, _ = AIService.generate_drama_cover_prompt(self.current_drama_title or "短剧大片")
+        self.entry_thumb_prompt.insert(0, p_init)
         self.entry_thumb_prompt.pack(fill="x", padx=14, pady=(0, 6))
+
+        self.btn_ai_gen_prompt = ctk.CTkButton(
+            card_ai, text="🤖 AI 根据剧集重新生成提示词", height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
+            command=self._on_ai_regenerate_cover_prompt
+        )
+        self.btn_ai_gen_prompt.pack(fill="x", padx=14, pady=(0, 8))
 
         r_prompt_btns = ctk.CTkFrame(card_ai, fg_color="transparent")
         r_prompt_btns.pack(fill="x", padx=14, pady=(0, 10))
@@ -3814,7 +3966,7 @@ class CPMovieApp(ctk.CTk):
         self.chk_show_main_title.pack(anchor="w", padx=12, pady=(10, 4))
 
         self.entry_thumb_main_title = ctk.CTkEntry(c_main, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        self.entry_thumb_main_title.insert(0, self.current_drama_title or "首辅娇娘")
+        self.entry_thumb_main_title.insert(0, self.current_drama_title or "短剧大片")
         self.entry_thumb_main_title.pack(fill="x", padx=12, pady=(0, 10))
         self.entry_thumb_main_title.bind("<KeyRelease>", self._on_thumb_param_changed)
         self.entry_thumb_main_title.bind("<FocusOut>", self._on_thumb_param_changed)
@@ -4032,7 +4184,7 @@ class CPMovieApp(ctk.CTk):
         self._on_generate_thumbnail()
 
     def _get_active_thumb_params(self):
-        drama = self.current_drama_title or "首辅娇娘"
+        drama = self.current_drama_title or "短剧大片"
         ep_c = self.current_drama_ep_count
         default_badge = "持续更新中......" if ep_c == 0 else f"1-{ep_c} 纯享合集"
 
@@ -4206,19 +4358,35 @@ class CPMovieApp(ctk.CTk):
             self.lbl_thumb_ai_status.configure(text="⚪ 未配置 AI 密钥 (点击【⚙️引擎与设置】配置)", text_color=COLOR_TEXT_MUTED)
 
     def _on_thumb_genre_changed(self, genre_val: str):
+        drama = self.current_drama_title or "短剧大片"
+        _, cn_prompt, _ = AIService.generate_drama_cover_prompt(drama, preferred_genre=genre_val)
         if hasattr(self, "entry_thumb_prompt"):
-            short_map = {
-                "古装宫廷": "华美宫殿长廊、落日余晖、英武帝王与倾城佳人、金丝软烟罗、古风唯美大片",
-                "修仙玄幻": "九天雷云符文金火、仙风道骨白衣剑尊凌空负手、霸气深沉气场、仙侠大片",
-                "都市豪门": "现代顶层豪宅夜景玻璃幕墙、冷峻霸道黑西装总裁与干练女主、高奢电影质感",
-                "战神修罗": "暗黑战场残垣火星余烬、浴血重铠战神持刃立于残阳之下、铁血肃杀大片",
-                "青春校园": "阳光走廊微风树影、校服少年与清纯少女对视回眸、青春治愈电影感",
-                "现代悬疑": "午夜雨中都市积水倒影、风衣警探冷峻持伞凝视镜头、霓虹冷光悬疑大片",
-                "现代甜宠": "暖阳花艺浪漫咖啡厅、温柔俊美男主与甜美少女深情对视、高甜暖调大片"
-            }
             self.entry_thumb_prompt.delete(0, "end")
-            self.entry_thumb_prompt.insert(0, short_map.get(genre_val, ""))
-            self._on_generate_thumbnail()
+            self.entry_thumb_prompt.insert(0, cn_prompt)
+        self._on_generate_thumbnail()
+
+    def _on_ai_regenerate_cover_prompt(self):
+        drama = self.current_drama_title or (self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else "")
+        if not drama:
+            self.show_toast("⚠️ 请先选定或输入短剧名称！", color="#ef4444")
+            return
+
+        cur_genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else ""
+        self.show_toast(f"🤖 正在为《{drama}》量身生成高冲击力生图提示词...")
+
+        def _worker():
+            genre, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(drama, preferred_genre=cur_genre)
+            def _apply():
+                if hasattr(self, "combo_thumb_genre") and genre in list(GENRE_PROMPTS.keys()):
+                    self.combo_thumb_genre.set(genre)
+                if hasattr(self, "entry_thumb_prompt"):
+                    self.entry_thumb_prompt.delete(0, "end")
+                    self.entry_thumb_prompt.insert(0, cn_prompt)
+                self._on_generate_thumbnail()
+                self.show_toast(f"✨ 已为《{drama}》生成专属出海生图提示词！")
+            self.safe_after(_apply)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _on_generate_ai_bg(self):
         cfg = AIService.load_settings()
@@ -4470,8 +4638,8 @@ class CPMovieApp(ctk.CTk):
                     drama_title = self.current_drama_title
 
             if not drama_title:
-                drama_title = "首辅娇娘"
-                self.current_drama_title = "首辅娇娘"
+                drama_title = "短剧大片"
+                self.current_drama_title = "短剧大片"
                 self.current_drama_ep_count = 69
 
             ep_count = self.current_drama_ep_count or 69
@@ -4594,15 +4762,25 @@ class CPMovieApp(ctk.CTk):
         t_row1.pack(fill="x", padx=16, pady=12)
 
         ctk.CTkLabel(t_row1, text="📺 选定短剧:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=280, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-        self.entry_seo_cn.insert(0, "首辅娇娘")
-        self.entry_seo_cn.pack(side="left", padx=(6, 16))
+        self.combo_seo_drama = ctk.CTkOptionMenu(
+            t_row1, values=["未选定短剧"], width=230, height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#f3f4f6", text_color=COLOR_TEXT_MAIN,
+            button_color="#e5e7eb", button_hover_color="#d1d5db",
+            command=self._on_seo_select_drama
+        )
+        self.combo_seo_drama.pack(side="left", padx=(6, 12))
+
+        ctk.CTkLabel(t_row1, text="微调剧名:", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=190, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_seo_cn.insert(0, self.current_drama_title or "短剧")
+        self.entry_seo_cn.pack(side="left", padx=(4, 12))
         self.entry_seo_cn.bind("<Return>", lambda e: self._on_generate_seo())
 
-        ctk.CTkLabel(t_row1, text="总集数:", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_seo_ep = ctk.CTkEntry(t_row1, width=80, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-        self.entry_seo_ep.insert(0, "69")
-        self.entry_seo_ep.pack(side="left", padx=(6, 16))
+        ctk.CTkLabel(t_row1, text="总集数:", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB).pack(side="left")
+        self.entry_seo_ep = ctk.CTkEntry(t_row1, width=65, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_seo_ep.insert(0, str(self.current_drama_ep_count or 80))
+        self.entry_seo_ep.pack(side="left", padx=(4, 12))
         self.entry_seo_ep.bind("<Return>", lambda e: self._on_generate_seo())
 
         ctk.CTkButton(
