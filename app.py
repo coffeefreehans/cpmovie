@@ -728,7 +728,13 @@ class CPMovieApp(ctk.CTk):
             del self.favorites[sid]
             self._save_favorites()
             if btn_widget and btn_widget.winfo_exists():
-                btn_widget.configure(text="⭐ 收藏", fg_color="#f1f5f9", text_color=COLOR_TEXT_MUTED)
+                btn_widget.configure(
+                    text="☆ 收藏",
+                    fg_color="#ffffff",
+                    hover_color="#f9fafb",
+                    text_color=COLOR_TEXT_SUB,
+                    border_color=COLOR_BORDER_STRONG
+                )
             self.show_toast(f"已将《{t}》移出收藏夹")
             if self.lib_current_cat == "favorites":
                 self._load_library_page()
@@ -743,7 +749,13 @@ class CPMovieApp(ctk.CTk):
             }
             self._save_favorites()
             if btn_widget and btn_widget.winfo_exists():
-                btn_widget.configure(text="⭐ 已收藏", fg_color=COLOR_WARNING_LIGHT, text_color=COLOR_WARNING)
+                btn_widget.configure(
+                    text="★ 收藏",
+                    fg_color=COLOR_WARNING_LIGHT,
+                    hover_color="#fefce8",
+                    text_color=COLOR_WARNING,
+                    border_color="#fde68a"
+                )
             self.show_toast(f"⭐ 已将《{t}》加入收藏夹！")
 
     def get_favorites_list(self) -> List[Dict]:
@@ -1738,44 +1750,20 @@ class CPMovieApp(ctk.CTk):
                 btn_gen_data.pack(fill="x", pady=(0, 4))
                 btn_gen_data.configure(command=lambda it=it, bg=btn_gen_data: self._generate_drama_materials_direct(it, bg))
 
-                r_sub = ctk.CTkFrame(r_btns, fg_color="transparent")
-                r_sub.pack(fill="x")
-
                 is_fav = self.is_favorite(sid)
                 btn_fav = ctk.CTkButton(
-                    r_sub,
+                    r_btns,
                     text="★ 收藏" if is_fav else "☆ 收藏",
                     height=26,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
                     fg_color=COLOR_WARNING_LIGHT if is_fav else "#ffffff",
                     hover_color="#fefce8" if is_fav else "#f9fafb",
                     text_color=COLOR_WARNING if is_fav else COLOR_TEXT_SUB,
-                    border_width=1, border_color="#fde68a" if is_fav else COLOR_BORDER_STRONG
+                    border_width=1, border_color="#fde68a" if is_fav else COLOR_BORDER_STRONG,
+                    corner_radius=6
                 )
-                btn_fav.pack(side="left", fill="x", expand=True, padx=(0, 2))
+                btn_fav.pack(fill="x")
                 btn_fav.configure(command=lambda it=it, b=btn_fav: self.toggle_favorite(it, b))
-
-                btn_cover = ctk.CTkButton(
-                    r_sub,
-                    text="🎨 封面",
-                    width=46, height=26,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-                    border_width=1, border_color=COLOR_BORDER_STRONG
-                )
-                btn_cover.pack(side="left", padx=(0, 2))
-                btn_cover.configure(command=lambda it=it: self._open_drama_in_thumb_studio(it))
-
-                btn_seo = ctk.CTkButton(
-                    r_sub,
-                    text="📝 资料",
-                    width=46, height=26,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-                    border_width=1, border_color=COLOR_BORDER_STRONG
-                )
-                btn_seo.pack(side="left")
-                btn_seo.configure(command=lambda it=it: self._open_drama_in_seo_studio(it))
 
                 mid_col = ctk.CTkFrame(hdr, fg_color="transparent")
                 mid_col.pack(side="left", fill="both", expand=True)
