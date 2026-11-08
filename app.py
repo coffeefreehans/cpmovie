@@ -4586,56 +4586,40 @@ class CPMovieApp(ctk.CTk):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["seo"] = page
 
-        # 1. 顶部紧凑控制栏 (剧名参数与一键快捷动作)
+        # 1. 顶部紧凑控制栏 (剧名参数与一键快捷动作，单行纯净排版无冗余按钮)
         top_card = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
         top_card.pack(fill="x", pady=(0, 10))
 
         t_row1 = ctk.CTkFrame(top_card, fg_color="transparent")
-        t_row1.pack(fill="x", padx=16, pady=(12, 6))
+        t_row1.pack(fill="x", padx=16, pady=12)
 
         ctk.CTkLabel(t_row1, text="📺 选定短剧:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.entry_seo_cn = ctk.CTkEntry(t_row1, width=220, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_seo_cn.insert(0, "首辅娇娘")
         self.entry_seo_cn.pack(side="left", padx=(6, 12))
+        self.entry_seo_cn.bind("<Return>", lambda e: self._on_generate_seo())
 
         ctk.CTkLabel(t_row1, text="总集数:", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
         self.entry_seo_ep = ctk.CTkEntry(t_row1, width=65, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_seo_ep.insert(0, "69")
         self.entry_seo_ep.pack(side="left", padx=(6, 12))
+        self.entry_seo_ep.bind("<Return>", lambda e: self._on_generate_seo())
 
         ctk.CTkLabel(t_row1, text="核心看点(选填):", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
         self.entry_seo_kw = ctk.CTkEntry(t_row1, height=32, placeholder_text="例: 爆笑整顿豪门, 逆袭打脸, 甜宠逆袭")
-        self.entry_seo_kw.pack(side="left", fill="x", expand=True, padx=(6, 0))
-
-        # 按钮行：左侧主要生成与复制，右侧一键推送到发布中心
-        t_row2 = ctk.CTkFrame(top_card, fg_color="transparent")
-        t_row2.pack(fill="x", padx=16, pady=(4, 12))
+        self.entry_seo_kw.pack(side="left", fill="x", expand=True, padx=(6, 12))
+        self.entry_seo_kw.bind("<Return>", lambda e: self._on_generate_seo())
 
         ctk.CTkButton(
-            t_row2, text="✨ 生成全套文案资料", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            t_row1, text="🔄 更新文案", width=90, height=32,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_generate_seo
-        ).pack(side="left", padx=(0, 6))
+        ).pack(side="left", padx=(0, 10))
 
         ctk.CTkButton(
-            t_row2, text="📋 复制全部资料", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_copy_full_kit
-        ).pack(side="left", padx=4)
-
-        ctk.CTkButton(
-            t_row2, text="💾 导出文案资料.txt", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_export_kit_txt
-        ).pack(side="left", padx=4)
-
-        ctk.CTkButton(
-            t_row2, text="🚀 携带资料前往发布中心", height=32,
+            t_row1, text="🚀 携带资料前往发布中心", height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
             command=self._on_send_seo_to_publish
@@ -4853,6 +4837,28 @@ class CPMovieApp(ctk.CTk):
         # -----------------------------
         # Tab 4: 资料全文预览
         # -----------------------------
+        raw_head = ctk.CTkFrame(self._seo_tab_raw, fg_color="transparent")
+        raw_head.pack(fill="x", pady=(0, 8))
+        ctk.CTkLabel(
+            raw_head, text="📋 视频文案发布资料全文（可一键复制或导出保存）：",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            raw_head, text="💾 导出文案资料.txt", width=140, height=30,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
+            command=self._on_export_kit_txt
+        ).pack(side="right", padx=(8, 0))
+
+        ctk.CTkButton(
+            raw_head, text="📋 复制全部资料", width=125, height=30,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            command=self._on_copy_full_kit
+        ).pack(side="right")
+
         self.seo_desc_box = ctk.CTkTextbox(self._seo_tab_raw, font=("Consolas", 10), fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER)
         self.seo_desc_box.pack(fill="both", expand=True)
 
