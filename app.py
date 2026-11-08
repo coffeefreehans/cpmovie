@@ -788,7 +788,7 @@ class CPMovieApp(ctk.CTk):
         self.show_toast(f"🎨 已将《{title}》载入爆款封面工坊！")
 
     def _open_drama_in_seo_studio(self, item: Dict):
-        """直接从片库或抽屉无缝打开视频文案资料，无需提前下载视频！"""
+        """从片库卡片点击【生成资料】，无缝切换至视频文案资料并自动选定此剧生成全套资料！"""
         sid = str(item.get("series_id", ""))
         title = item.get("title", "短剧")
         ep_cnt = item.get("episode_count", 30)
@@ -798,9 +798,10 @@ class CPMovieApp(ctk.CTk):
             title=title,
             ep_count=ep_cnt
         )
-        self._sync_drama_to_seo_ui()
+        self._last_loaded_seo_drama = ""
         self._switch_page("seo")
-        self.show_toast(f"📝 已将《{title}》载入出海视频文案资料！")
+        self._sync_drama_to_seo_ui()
+        self.show_toast(f"✨ 已选定《{title}》并生成出海视频文案资料！")
 
     def _generate_drama_materials_direct(self, it: Dict, btn_widget=None):
         """片库卡片一键直出全套出海资料（文案、1280x720爆款封面、提示词、海报）"""
@@ -1748,7 +1749,7 @@ class CPMovieApp(ctk.CTk):
                     corner_radius=6
                 )
                 btn_gen_data.pack(fill="x", pady=(0, 4))
-                btn_gen_data.configure(command=lambda it=it, bg=btn_gen_data: self._generate_drama_materials_direct(it, bg))
+                btn_gen_data.configure(command=lambda it=it: self._open_drama_in_seo_studio(it))
 
                 is_fav = self.is_favorite(sid)
                 btn_fav = ctk.CTkButton(
