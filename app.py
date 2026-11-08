@@ -4594,29 +4594,24 @@ class CPMovieApp(ctk.CTk):
         t_row1.pack(fill="x", padx=16, pady=12)
 
         ctk.CTkLabel(t_row1, text="📺 选定短剧:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=220, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_seo_cn = ctk.CTkEntry(t_row1, width=280, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_seo_cn.insert(0, "首辅娇娘")
-        self.entry_seo_cn.pack(side="left", padx=(6, 12))
+        self.entry_seo_cn.pack(side="left", padx=(6, 16))
         self.entry_seo_cn.bind("<Return>", lambda e: self._on_generate_seo())
 
         ctk.CTkLabel(t_row1, text="总集数:", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_seo_ep = ctk.CTkEntry(t_row1, width=65, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_seo_ep = ctk.CTkEntry(t_row1, width=80, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_seo_ep.insert(0, "69")
-        self.entry_seo_ep.pack(side="left", padx=(6, 12))
+        self.entry_seo_ep.pack(side="left", padx=(6, 16))
         self.entry_seo_ep.bind("<Return>", lambda e: self._on_generate_seo())
 
-        ctk.CTkLabel(t_row1, text="核心看点(选填):", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left")
-        self.entry_seo_kw = ctk.CTkEntry(t_row1, height=32, placeholder_text="例: 爆笑整顿豪门, 逆袭打脸, 甜宠逆袭")
-        self.entry_seo_kw.pack(side="left", fill="x", expand=True, padx=(6, 12))
-        self.entry_seo_kw.bind("<Return>", lambda e: self._on_generate_seo())
-
         ctk.CTkButton(
-            t_row1, text="🔄 更新文案", width=90, height=32,
+            t_row1, text="🔄 更新文案", width=95, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER_STRONG,
             command=self._on_generate_seo
-        ).pack(side="left", padx=(0, 10))
+        ).pack(side="left")
 
         ctk.CTkButton(
             t_row1, text="🚀 携带资料前往发布中心", height=32,
