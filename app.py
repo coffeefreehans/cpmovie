@@ -6322,22 +6322,6 @@ class CPMovieApp(ctk.CTk):
         r_mat_acts.pack(fill="x", padx=16, pady=(0, 16))
 
         ctk.CTkButton(
-            r_mat_acts, text="📦 导出当前短剧资料", height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_export_thumbnail_materials
-        ).pack(side="left", padx=(0, 8))
-
-        ctk.CTkButton(
-            r_mat_acts, text="📋 复制英文提示词", height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_copy_thumb_prompt
-        ).pack(side="left")
-
-        ctk.CTkButton(
             r_mat_acts, text="💾 保存全局常规设置", height=34,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
