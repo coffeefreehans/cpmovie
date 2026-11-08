@@ -262,6 +262,8 @@ class CPMovieApp(ctk.CTk):
         self.current_drama_title: str = "首辅娇娘"
         self.current_drama_id: str = "7411681289178975282"
         self.current_drama_ep_count: int = 69
+        self._merger_selected_drama: Optional[str] = None
+        self._last_save_merge_dir: Optional[str] = None
         sample_cover = os.path.join(current_dir, "test_shoufu_v2.jpg")
         if not os.path.exists(sample_cover):
             sample_cover = os.path.join(current_dir, "test_shoufu.jpg")
@@ -999,12 +1001,26 @@ class CPMovieApp(ctk.CTk):
             else:
                 self.combo_dl_drama.set("全部短剧任务")
 
+        # Merger: 支持“不选定短剧 (按第一个视频命名)”，不强制绑定短剧
+        merger_vals = ["不选定短剧 (按第一个视频命名)"]
+        if dramas:
+            merger_vals += [f"《{d['title']}》 ({d['ep_count']}集)" for d in dramas]
+
         if hasattr(self, "combo_merger_drama"):
-            self.combo_merger_drama.configure(values=m_vals)
-            if cur_choice in m_vals:
-                self.combo_merger_drama.set(cur_choice)
-            elif m_vals:
-                self.combo_merger_drama.set(m_vals[0])
+            cur_merger = self.combo_merger_drama.get()
+            self.combo_merger_drama.configure(values=merger_vals)
+            if getattr(self, "_merger_selected_drama", None):
+                target_choice = f"《{self._merger_selected_drama}》"
+                matched = next((v for v in merger_vals if target_choice in v), None)
+                if matched:
+                    self.combo_merger_drama.set(matched)
+                else:
+                    self.combo_merger_drama.set(merger_vals[0])
+                    self._merger_selected_drama = None
+            elif cur_merger in merger_vals:
+                self.combo_merger_drama.set(cur_merger)
+            else:
+                self.combo_merger_drama.set(merger_vals[0])
 
         if hasattr(self, "combo_thumb_drama"):
             self.combo_thumb_drama.configure(values=m_vals)
@@ -1170,6 +1186,13 @@ class CPMovieApp(ctk.CTk):
         self.listbox.delete(0, "end")
         self._add_files_to_list(files)
         self._last_loaded_merger_drama = title
+        self._merger_selected_drama = title
+        if hasattr(self, "combo_merger_drama"):
+            target_str = f"《{title}》"
+            for v in self.combo_merger_drama.cget("values"):
+                if target_str in v:
+                    self.combo_merger_drama.set(v)
+                    break
         self._switch_page("merger")
 
     def _on_send_current_drama_to_thumb(self):
@@ -1189,11 +1212,15 @@ class CPMovieApp(ctk.CTk):
         self._switch_page("seo")
 
     def _on_merger_select_drama(self, choice: str):
+        if "不选定" in choice or "未选定" in choice:
+            self._merger_selected_drama = None
+            return
         m = re.search(r"《(.*?)》", choice)
         title = m.group(1) if m else choice
         dramas = self.get_all_available_dramas()
         match = next((d for d in dramas if d["title"] == title), None)
         if match:
+            self._merger_selected_drama = match["title"]
             self.set_current_active_drama(
                 series_id=match.get("series_id", ""),
                 title=match["title"],
@@ -1203,18 +1230,20 @@ class CPMovieApp(ctk.CTk):
             self._on_merger_load_current_drama()
 
     def _on_merger_load_current_drama(self):
-        if not self.current_drama_title:
-            messagebox.showwarning("提示", "当前未选定短剧，请从下拉框选择或从片库下载！")
+        choice = self.combo_merger_drama.get() if hasattr(self, "combo_merger_drama") else ""
+        if "不选定" in choice or "未选定" in choice or not getattr(self, "_merger_selected_drama", None):
+            messagebox.showinfo("提示", "当前为【不选定短剧】自由拼接模式。\n若需载入已下载的短剧分集，请先在下拉菜单中选择对应短剧；\n若拼接本地其他视频，可直接点击【导入剧集文件夹】或【添加多个视频】！")
             return
-        files = self.get_drama_downloaded_files(self.current_drama_title)
+        target_drama = self._merger_selected_drama
+        files = self.get_drama_downloaded_files(target_drama)
         if not files:
-            messagebox.showinfo("提示", f"《{self.current_drama_title}》本地暂未检测到已完成下载的分集。\n若刚加入下载，请稍等下载完成后再点此重载！")
+            messagebox.showinfo("提示", f"《{target_drama}》本地暂未检测到已完成下载的分集。\n若刚加入下载，请稍等下载完成后再点此重载！")
             return
         self.video_list.clear()
         self.listbox.delete(0, "end")
         self._add_files_to_list(files)
-        self._last_loaded_merger_drama = self.current_drama_title
-        self.show_toast(f"✅ 已载入《{self.current_drama_title}》的 {len(files)} 集分集")
+        self._last_loaded_merger_drama = target_drama
+        self.show_toast(f"✅ 已载入《{target_drama}》的 {len(files)} 集分集")
 
     def _on_thumb_select_drama(self, choice: str):
         m = re.search(r"《(.*?)》", choice)
@@ -2892,6 +2921,9 @@ class CPMovieApp(ctk.CTk):
         self.video_list.clear()
         self.listbox.delete(0, "end")
         files.sort(key=natural_sort_key)
+        self._merger_selected_drama = None
+        if hasattr(self, "combo_merger_drama"):
+            self.combo_merger_drama.set("不选定短剧 (按第一个视频命名)")
         self._add_files_to_list(files)
         self._switch_page("merger")
         self.show_toast(f"✅ 已载入 {len(files)} 个分集至长片拼接工坊")
@@ -3108,8 +3140,8 @@ class CPMovieApp(ctk.CTk):
 
         self.combo_merger_drama = ctk.CTkOptionMenu(
             tb_in,
-            values=["未选定短剧"],
-            width=180, height=32,
+            values=["不选定短剧 (按第一个视频命名)"],
+            width=210, height=32,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color="#f3f4f6", text_color=COLOR_TEXT_MAIN,
             button_color="#e5e7eb", button_hover_color="#d1d5db",
@@ -3184,14 +3216,12 @@ class CPMovieApp(ctk.CTk):
                     return
                 idx = sel[0]
                 new_idx = idx + delta
-                if 0 <= new_idx < self.listbox.size():
-                    text = self.listbox.get(idx)
-                    val = getattr(self, "merger_video_paths", [])
-                    item_val = val.pop(idx) if idx < len(val) else None
-                    self.listbox.delete(idx)
-                    self.listbox.insert(new_idx, text)
-                    if item_val is not None:
-                        val.insert(new_idx, item_val)
+                if 0 <= new_idx < len(self.video_list):
+                    item_file = self.video_list.pop(idx)
+                    self.video_list.insert(new_idx, item_file)
+                    self.listbox.delete(0, "end")
+                    for i, f in enumerate(self.video_list):
+                        self.listbox.insert("end", f"[{i+1:02d}] {os.path.basename(f)}")
                     self.listbox.selection_set(new_idx)
             except Exception:
                 pass
@@ -3340,7 +3370,7 @@ class CPMovieApp(ctk.CTk):
         )
 
     def _on_import_folder(self):
-        folder = filedialog.askdirectory(title="选择包含短剧各集的文件夹")
+        folder = filedialog.askdirectory(title="选择包含待拼接视频的文件夹")
         if not folder:
             return
         valid_exts = {".mp4", ".mkv", ".flv", ".mov", ".ts", ".webm"}
@@ -3351,7 +3381,11 @@ class CPMovieApp(ctk.CTk):
                 if ext in valid_exts:
                     files.append(os.path.join(root, fn))
         files.sort(key=natural_sort_key)
-        self._add_files_to_list(files)
+        if files:
+            self._merger_selected_drama = None
+            if hasattr(self, "combo_merger_drama"):
+                self.combo_merger_drama.set("不选定短剧 (按第一个视频命名)")
+            self._add_files_to_list(files)
 
     def _on_import_files(self):
         files = filedialog.askopenfilenames(
@@ -3361,6 +3395,9 @@ class CPMovieApp(ctk.CTk):
         if files:
             flist = list(files)
             flist.sort(key=natural_sort_key)
+            self._merger_selected_drama = None
+            if hasattr(self, "combo_merger_drama"):
+                self.combo_merger_drama.set("不选定短剧 (按第一个视频命名)")
             self._add_files_to_list(flist)
 
     def _add_files_to_list(self, files: List[str]):
@@ -3373,6 +3410,9 @@ class CPMovieApp(ctk.CTk):
     def _on_clear_list(self):
         self.video_list.clear()
         self.listbox.delete(0, "end")
+        self._merger_selected_drama = None
+        if hasattr(self, "combo_merger_drama"):
+            self.combo_merger_drama.set("不选定短剧 (按第一个视频命名)")
         self._update_stats()
 
     def _on_remove_selected(self):
@@ -3380,8 +3420,11 @@ class CPMovieApp(ctk.CTk):
         if not sel:
             return
         for idx in reversed(sel):
-            del self.video_list[idx]
-            self.listbox.delete(idx)
+            if idx < len(self.video_list):
+                del self.video_list[idx]
+        self.listbox.delete(0, "end")
+        for i, f in enumerate(self.video_list):
+            self.listbox.insert("end", f"[{i+1:02d}] {os.path.basename(f)}")
         self._update_stats()
 
     def _update_stats(self):
@@ -3431,31 +3474,72 @@ class CPMovieApp(ctk.CTk):
             return
         if self.is_merging:
             return
-        drama_name = self.current_drama_title or "短剧"
-        # 智能根据分集清单生成与 YouTube 出海爆款一致的命名 (如: 《剧名》1-35纯享合集.mp4)
-        ep_nums = []
-        for vf in self.video_list:
-            m = re.search(r'ep(\d+)', os.path.basename(vf), re.IGNORECASE)
-            if m:
-                ep_nums.append(int(m.group(1)))
-        if ep_nums:
-            min_e, max_e = min(ep_nums), max(ep_nums)
-            tot_cnt = getattr(self, "current_drama_ep_count", 0)
-            if tot_cnt > 0 and min_e == 1 and max_e >= tot_cnt:
-                default_out_name = f"《{drama_name}》全集完整版长片.mp4"
-            else:
-                default_out_name = f"《{drama_name}》{min_e}-{max_e}纯享合集.mp4"
-        else:
-            default_out_name = f"《{drama_name}》全集完整版长片.mp4"
 
-        drama_dir = self.get_current_drama_dir(drama_name)
+        first_file = self.video_list[0]
+        first_base = os.path.basename(first_file)
+        first_stem, _ = os.path.splitext(first_base)
+        first_dir = os.path.dirname(first_file)
+
+        choice = self.combo_merger_drama.get() if hasattr(self, "combo_merger_drama") else ""
+        is_custom = ("不选定" in choice or "未选定" in choice or not getattr(self, "_merger_selected_drama", None))
+
+        # 智能选择保存目录 initialdir：若存在 1导出 目录或上次保存目录，优先定位
+        export_subdir = os.path.join(self.default_download_dir, "1导出")
+        if getattr(self, "_last_save_merge_dir", None) and os.path.exists(self._last_save_merge_dir):
+            save_dir = self._last_save_merge_dir
+        elif os.path.exists(export_subdir):
+            save_dir = export_subdir
+        elif not is_custom and getattr(self, "_merger_selected_drama", None):
+            drama_dir = self.get_current_drama_dir(self._merger_selected_drama)
+            save_dir = drama_dir if os.path.exists(drama_dir) else self.default_download_dir
+        elif first_dir and os.path.exists(first_dir):
+            save_dir = first_dir
+        else:
+            save_dir = self.default_download_dir
+
+        if is_custom or not getattr(self, "_merger_selected_drama", None):
+            # 不选定短剧：命名完全按第一个视频文件命名来
+            if re.match(r'^(?:ep|\bE|第)?\d+(?:集)?$', first_stem.strip(), re.IGNORECASE):
+                parent_folder = os.path.basename(first_dir)
+                if parent_folder and parent_folder not in ["1导出", "output", "videos", "downloads", "短剧"]:
+                    cand_name = f"{parent_folder}_完整长片.mp4"
+                else:
+                    cand_name = f"{first_stem}_长片.mp4"
+            else:
+                cand_name = f"{first_stem}.mp4"
+
+            # 若保存目录与首个视频同目录且文件名完全一致，自动加上 _合并 避免同名覆盖冲突
+            if os.path.normpath(save_dir) == os.path.normpath(first_dir) and cand_name == first_base:
+                default_out_name = f"{first_stem}_合并.mp4"
+            else:
+                default_out_name = cand_name
+        else:
+            # 用户在下拉框中明确指定了具体短剧
+            drama_name = self._merger_selected_drama
+            ep_nums = []
+            for vf in self.video_list:
+                m = re.search(r'ep(\d+)', os.path.basename(vf), re.IGNORECASE)
+                if m:
+                    ep_nums.append(int(m.group(1)))
+            if ep_nums:
+                min_e, max_e = min(ep_nums), max(ep_nums)
+                tot_cnt = getattr(self, "current_drama_ep_count", 0)
+                if tot_cnt > 0 and min_e == 1 and max_e >= tot_cnt:
+                    default_out_name = f"《{drama_name}》全集完整版长片.mp4"
+                else:
+                    default_out_name = f"《{drama_name}》{min_e}-{max_e}纯享合集.mp4"
+            else:
+                default_out_name = f"《{drama_name}》全集完整版长片.mp4"
+
         out_file = filedialog.asksaveasfilename(
             title="选择合并后的长片保存路径", defaultextension=".mp4",
             filetypes=[("MP4 视频", "*.mp4")], initialfile=default_out_name,
-            initialdir=drama_dir if os.path.exists(drama_dir) else self.default_download_dir
+            initialdir=save_dir
         )
         if not out_file:
             return
+
+        self._last_save_merge_dir = os.path.dirname(out_file)
 
         mode = "direct_copy" if "极速无损" in self.combo_mode.get() else "transcode"
         speed_str = self.combo_speed.get()
