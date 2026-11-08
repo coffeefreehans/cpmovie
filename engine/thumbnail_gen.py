@@ -954,9 +954,10 @@ class ThumbnailGenerator:
         show_4k: bool = True
     ) -> Tuple[bool, str, List[str]]:
         """
-        一键导出封面设计资料与提示词文案：
-        1. 00_封面提示词与设计文案.txt (包含正向提示词、负向提示词、推荐生图参数、YouTube 爆款标题推荐)
+        一键导出封面生图提示词与海报素材：
+        1. 01_封面生图提示词.txt (包含根据工坊设置生成的正负向提示词与图层配置)
         2. 01_原片海报.jpg (官方原版宣发封面海报)
+        3. 02_爆款封面_1280x720.jpg (当前工坊排版合成的 16:9 高清封面)
         """
         try:
             from engine.ai_service import AIService
@@ -964,7 +965,7 @@ class ThumbnailGenerator:
             os.makedirs(out_dir, exist_ok=True)
             exported_files = []
 
-            # 1. 生成 00_封面提示词与设计文案.txt
+            # 1. 生成 01_封面生图提示词.txt
             pos_prompt, neg_prompt = AIService.build_full_prompt(drama_title, style_genre, custom_prompt)
             now_str = time.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -981,61 +982,40 @@ class ThumbnailGenerator:
 
             txt_lines = [
                 "=" * 80,
-                f"🎬 《{drama_title or '短剧'}》 YouTube 头部爆款出海短剧 - 封面全套全套资料与设计提示词清单",
+                f"🎨 《{drama_title or '短剧'}》 封面生图提示词与配置清单",
                 "=" * 80,
                 f"生成时间: {now_str}",
                 f"短剧名称: 《{drama_title or '短剧'}》",
-                f"总集数: {ep_count if ep_count else '多'} 集",
+                f"题材分类: {style_genre}",
+                f"画面设定: {custom_prompt or '(默认风格描述)'}",
                 "",
                 "-" * 80,
-                "一、爆款封面核心设计排版文案 (Design Typography & Watermarks)",
-                "-" * 80,
-                f"【主标题 (Main Title)】: {main_t_desc}",
-                f"【副标题 (看点/前缀标)】: {sub_t_desc}",
-                f"【角标徽标 (Corner Badge)】: {badge_desc}",
-                f"【专属频道水印 (Watermark)】: {wm_desc}",
-                f"【4K 金属金标 (4K Ultra HD)】: {'已启用 (右上角 4K ULTRA HD 金属立体金标)' if show_4k else '未启用'}",
-                f"【视觉风格基调】: 题材: {style_genre} | 背景色调: {bg_style}",
-                "",
-                "-" * 80,
-                "二、AI 场景生图 - 标准正向提示词 (Positive Prompt - 可直接粘贴至 Midjourney / SD / Flux / DALL-E)",
+                "【一、AI 封面生图 - 正向提示词 (Positive Prompt)】",
+                "(可直接复制粘贴至 Midjourney / SD / Flux / DALL-E 使用):",
                 "-" * 80,
                 pos_prompt,
                 "",
                 "-" * 80,
-                "三、AI 场景生图 - 标准负面提示词 (Negative Prompt)",
+                "【二、AI 封面生图 - 负向提示词 (Negative Prompt)】",
                 "-" * 80,
                 neg_prompt,
                 "",
                 "-" * 80,
-                "四、AI 生图推荐参数配置 (Recommended Generation Settings)",
+                "【三、爆款封面工坊 - 图层排版设置】",
                 "-" * 80,
-                "画幅比例 (Aspect Ratio): 16:9 (1280x720 / 1920x1080 / 1792x1024)",
-                "生图模型推荐: FLUX.1-schnell / FLUX.1-dev / Midjourney v6 / SDXL / DALL-E 3",
-                "采样方法 (Sampler): Euler a / DPM++ 2M Karras",
-                "采样步数 (Steps): 25 ~ 35 步",
-                "提示词引导系数 (CFG Scale): 6.0 ~ 7.5",
-                "",
-                "-" * 80,
-                "五、YouTube 头部爆款标题推荐 (High-CTR Title Templates)",
-                "-" * 80,
-                f"1. 《{drama_title}》{badge_show}，一口气从头爽到尾！超清4K完整版 #短剧 #爽剧合集",
-                f"2. 《{drama_title}》全集纯享无删减大合集，全程高能逆袭疯狂打脸！",
-                f"3. 《{drama_title}》1-{ep_count if ep_count else '全'}集 纯享全集，一口气看个爽！",
-                f"4. {'[' + sub_t_show + '] ' if sub_t_show else ''}《{drama_title}》全集完整版，4小时无广告连播！",
-                "",
-                "-" * 80,
-                "六、资料文件说明 (Material Files Checklist)",
-                "-" * 80,
-                "00_封面提示词与设计文案.txt   -> 完整的生图正反向提示词、出海标题推荐与排版设计方案",
-                "01_原片海报.jpg             -> 剧集官方原生宣发封面海报大图",
+                f"• 主标题: {main_t_desc}",
+                f"• 副标题: {sub_t_desc}",
+                f"• 状态角标: {badge_desc}",
+                f"• 频道水印: {wm_desc}",
+                f"• 4K金属徽标: {'已启用 (右上角 4K ULTRA HD 立体金标)' if show_4k else '未启用'}",
+                f"• 题材风格基调: {style_genre} | 背景色调: {bg_style}",
                 "=" * 80
             ]
 
-            txt_path = os.path.join(out_dir, "00_封面提示词与设计文案.txt")
+            txt_path = os.path.join(out_dir, "01_封面生图提示词.txt")
             with open(txt_path, "w", encoding="utf-8") as f:
                 f.write("\n".join(txt_lines))
-            exported_files.append("00_封面提示词与设计文案.txt")
+            exported_files.append("01_封面生图提示词.txt")
 
             # 2. 导出 01_原片海报.jpg
             p01 = os.path.join(out_dir, "01_原片海报.jpg")
@@ -1072,6 +1052,15 @@ class ThumbnailGenerator:
                                 break
                             except Exception:
                                 pass
+
+            # 3. 导出 02_爆款封面_1280x720.jpg
+            if final_thumbnail is not None:
+                p02 = os.path.join(out_dir, "02_爆款封面_1280x720.jpg")
+                try:
+                    cls.save_thumbnail_image(final_thumbnail, p02)
+                    exported_files.append("02_爆款封面_1280x720.jpg")
+                except Exception:
+                    pass
 
             return True, f"成功导出 {len(exported_files)} 个素材与文案文件至:\n{out_dir}", exported_files
         except Exception as e:
