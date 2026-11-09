@@ -268,6 +268,8 @@ class CPMovieApp(ctk.CTk):
         self.current_drama_cover_path: str = ""
         self.current_drama_save_dir: str = ""
         self.current_dl_drama_filter: str = ""
+        self._current_thumb_ai_style: str = "都市豪门"
+        self._prompt_regen_counter: int = 0
         self._last_loaded_merger_drama: str = ""
         self._last_loaded_thumb_drama: str = ""
         self._last_loaded_seo_drama: str = ""
@@ -1142,18 +1144,11 @@ class CPMovieApp(ctk.CTk):
                 self.entry_thumb_badge_text.delete(0, "end")
                 self.entry_thumb_badge_text.insert(0, default_badge)
 
-        # 智能匹配题材并动态生成剧集专属提示词（AI / 剧集语义视觉解构双引擎）
-        cur_genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else ""
-        matched_genre, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(self.current_drama_title, preferred_genre=cur_genre)
-
-        if hasattr(self, "combo_thumb_genre"):
-            genre_list = list(GENRE_PROMPTS.keys())
-            if matched_genre in genre_list:
-                self.combo_thumb_genre.set(matched_genre)
-
-        if hasattr(self, "entry_thumb_prompt"):
-            self.entry_thumb_prompt.delete(0, "end")
-            self.entry_thumb_prompt.insert(0, cn_prompt)
+        # 完全由 AI 根据选定短剧自动分析人设与爆点并生成专属生图提示词
+        matched_style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(self.current_drama_title)
+        self._current_thumb_ai_style = matched_style
+        self._prompt_regen_counter = 0
+        self._set_thumb_prompt_text(cn_prompt)
 
         # 换剧时重置上一部剧的背景与旧立绘缓存
         self.custom_ai_bg = None
@@ -3858,28 +3853,21 @@ class CPMovieApp(ctk.CTk):
         card_ai = ctk.CTkFrame(self._thumb_tab_ai, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
         card_ai.pack(fill="x", pady=(0, 10))
 
-        # 题材
-        r_genre = ctk.CTkFrame(card_ai, fg_color="transparent")
-        r_genre.pack(fill="x", padx=14, pady=(12, 6))
-        ctk.CTkLabel(r_genre, text="题材分类:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(side="left")
-        genre_keys = list(GENRE_PROMPTS.keys())
-        self.combo_thumb_genre = ctk.CTkOptionMenu(
-            r_genre, values=genre_keys, width=160, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            command=self._on_thumb_genre_changed
+        # AI 专属生图提示词 (完全根据选定短剧自动生成，无固定题材限制)
+        ctk.CTkLabel(
+            card_ai, text="AI 生图提示词 (根据选定短剧自动生成):",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", padx=14, pady=(12, 4))
+        self.entry_thumb_prompt = ctk.CTkTextbox(
+            card_ai, height=84, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="#ffffff", text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
+            wrap="word"
         )
-        self.combo_thumb_genre.set("古装宫廷" if "古装宫廷" in genre_keys else genre_keys[0])
-        self.combo_thumb_genre.pack(side="right")
-
-        # 提示词
-        ctk.CTkLabel(card_ai, text="生图提示词 (Prompt):", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_SUB).pack(anchor="w", padx=14, pady=(4, 2))
-        self.entry_thumb_prompt = ctk.CTkEntry(
-            card_ai, height=34, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            placeholder_text="画面描述 (留空则使用官方超清标准提示词)..."
-        )
-        _, p_init, _ = AIService.generate_drama_cover_prompt(self.current_drama_title or "短剧大片")
-        self.entry_thumb_prompt.insert(0, p_init)
-        self.entry_thumb_prompt.pack(fill="x", padx=14, pady=(0, 6))
+        m_style, p_init, _ = AIService.generate_drama_cover_prompt(self.current_drama_title or "短剧大片")
+        self._current_thumb_ai_style = m_style
+        self.entry_thumb_prompt.insert("1.0", p_init)
+        self.entry_thumb_prompt.pack(fill="x", padx=14, pady=(0, 8))
 
         self.btn_ai_gen_prompt = ctk.CTkButton(
             card_ai, text="🤖 AI 根据剧集重新生成提示词", height=32,
@@ -4218,7 +4206,7 @@ class CPMovieApp(ctk.CTk):
 
         show_4k = bool(self.chk_show_4k.get()) if hasattr(self, "chk_show_4k") else True
 
-        g = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "古装宫廷"
+        g = getattr(self, "_current_thumb_ai_style", "都市豪门")
         if any(k in g for k in ["古装", "古风", "宫廷"]) or any(k in drama for k in ["娇娘", "首辅", "王妃", "医妃", "皇后", "庶女"]):
             bg_style = "guofeng_ink"
             badge_style = "guofeng_cinnabar"
@@ -4357,13 +4345,22 @@ class CPMovieApp(ctk.CTk):
         else:
             self.lbl_thumb_ai_status.configure(text="⚪ 未配置 AI 密钥 (点击【⚙️引擎与设置】配置)", text_color=COLOR_TEXT_MUTED)
 
-    def _on_thumb_genre_changed(self, genre_val: str):
-        drama = self.current_drama_title or "短剧大片"
-        _, cn_prompt, _ = AIService.generate_drama_cover_prompt(drama, preferred_genre=genre_val)
-        if hasattr(self, "entry_thumb_prompt"):
+    def _get_thumb_prompt_text(self) -> str:
+        if not hasattr(self, "entry_thumb_prompt"):
+            return ""
+        if isinstance(self.entry_thumb_prompt, ctk.CTkTextbox):
+            return self.entry_thumb_prompt.get("1.0", "end-1c").strip()
+        return self.entry_thumb_prompt.get().strip()
+
+    def _set_thumb_prompt_text(self, val: str):
+        if not hasattr(self, "entry_thumb_prompt"):
+            return
+        if isinstance(self.entry_thumb_prompt, ctk.CTkTextbox):
+            self.entry_thumb_prompt.delete("1.0", "end")
+            self.entry_thumb_prompt.insert("1.0", val)
+        else:
             self.entry_thumb_prompt.delete(0, "end")
-            self.entry_thumb_prompt.insert(0, cn_prompt)
-        self._on_generate_thumbnail()
+            self.entry_thumb_prompt.insert(0, val)
 
     def _on_ai_regenerate_cover_prompt(self):
         drama = self.current_drama_title or (self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else "")
@@ -4371,19 +4368,17 @@ class CPMovieApp(ctk.CTk):
             self.show_toast("⚠️ 请先选定或输入短剧名称！", color="#ef4444")
             return
 
-        cur_genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else ""
-        self.show_toast(f"🤖 正在为《{drama}》量身生成高冲击力生图提示词...")
+        self._prompt_regen_counter = getattr(self, "_prompt_regen_counter", 0) + 1
+        var_idx = self._prompt_regen_counter
+        self.show_toast(f"🤖 AI 正在为《{drama}》重新生成高冲击力生图提示词...")
 
         def _worker():
-            genre, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(drama, preferred_genre=cur_genre)
+            style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(drama, variant_idx=var_idx)
             def _apply():
-                if hasattr(self, "combo_thumb_genre") and genre in list(GENRE_PROMPTS.keys()):
-                    self.combo_thumb_genre.set(genre)
-                if hasattr(self, "entry_thumb_prompt"):
-                    self.entry_thumb_prompt.delete(0, "end")
-                    self.entry_thumb_prompt.insert(0, cn_prompt)
+                self._current_thumb_ai_style = style
+                self._set_thumb_prompt_text(cn_prompt)
                 self._on_generate_thumbnail()
-                self.show_toast(f"✨ 已为《{drama}》生成专属出海生图提示词！")
+                self.show_toast(f"✨ AI 已为《{drama}》生成全新视角专属提示词！")
             self.safe_after(_apply)
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -4396,8 +4391,8 @@ class CPMovieApp(ctk.CTk):
                 self._switch_page("settings")
             return
 
-        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
-        prompt = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
+        prompt = self._get_thumb_prompt_text()
         drama = self.current_drama_title or "短剧"
 
         self.btn_gen_ai_bg.configure(state="disabled", text="⏳ 正在调用 AI 绘图中 (约3~6秒)...")
@@ -4536,8 +4531,8 @@ class CPMovieApp(ctk.CTk):
 
     def _on_copy_thumb_prompt(self):
         """一键复制当前 AI 场景生图的完整标准英文提示词到系统剪贴板"""
-        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
-        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
+        custom_p = self._get_thumb_prompt_text()
         drama_title = self.current_drama_title or "短剧"
         pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
         try:
@@ -4549,8 +4544,8 @@ class CPMovieApp(ctk.CTk):
 
     def _on_view_full_prompt_dialog(self):
         """弹出提示词详情预览窗口，支持查看与单独复制正向/负向提示词"""
-        genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "修仙玄幻"
-        custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ""
+        genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
+        custom_p = self._get_thumb_prompt_text()
         drama_title = self.current_drama_title or "短剧"
         pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
 
@@ -4603,7 +4598,7 @@ class CPMovieApp(ctk.CTk):
         f_in = ctk.CTkFrame(f_cfg, fg_color="transparent")
         f_in.pack(fill="x", padx=12, pady=8)
         ctk.CTkLabel(
-            f_in, text=f"⚙️ 封面工坊当前配置：题材分类【{genre}】 | 短剧剧名《{drama_title}》",
+            f_in, text=f"⚙️ 当前选定短剧：《{drama_title}》 (AI 已根据剧集剧情自动生成视觉方案)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN
         ).pack(anchor="w")
         if custom_p:
@@ -4649,8 +4644,8 @@ class CPMovieApp(ctk.CTk):
             badge = params["badge_text"]
             bg_style = params["style"]
             show_4k = params["show_4k"]
-            genre = self.combo_thumb_genre.get() if hasattr(self, "combo_thumb_genre") else "古装宫廷"
-            custom_p = self.entry_thumb_prompt.get().strip() if hasattr(self, "entry_thumb_prompt") else ''
+            genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
+            custom_p = self._get_thumb_prompt_text()
 
             # 2. 确保海报与立绘资源已就绪
             if not self.char_img_obj:

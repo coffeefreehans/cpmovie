@@ -986,7 +986,7 @@ class ThumbnailGenerator:
                 "=" * 80,
                 f"生成时间: {now_str}",
                 f"短剧名称: 《{drama_title or '短剧'}》",
-                f"题材分类: {style_genre}",
+                f"AI 适配视觉方向: {style_genre}",
                 f"画面设定: {custom_prompt or '(默认风格描述)'}",
                 "",
                 "-" * 80,
@@ -1008,7 +1008,7 @@ class ThumbnailGenerator:
                 f"• 状态角标: {badge_desc}",
                 f"• 频道水印: {wm_desc}",
                 f"• 4K金属徽标: {'已启用 (右上角 4K ULTRA HD 立体金标)' if show_4k else '未启用'}",
-                f"• 题材风格基调: {style_genre} | 背景色调: {bg_style}",
+                f"• 视觉基调: {bg_style}",
                 "=" * 80
             ]
 
