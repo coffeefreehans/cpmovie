@@ -107,6 +107,7 @@ class FFmpegMerger:
 
     def __init__(self):
         self.process: Optional[subprocess.Popen] = None
+        self._active_bgm_processor = None
         self.is_cancelled = False
         self.last_ffmpeg_error = ''
 
@@ -135,6 +136,11 @@ class FFmpegMerger:
                 self.process.terminate()
             except Exception:
                 pass
+        if getattr(self, "_active_bgm_processor", None) is not None:
+            try:
+                self._active_bgm_processor.cancel()
+            except Exception:
+                pass
 
     def merge_videos(
         self,
@@ -145,6 +151,7 @@ class FFmpegMerger:
         speed_factor: float = 1.0, # 1.0, 1.02, 1.05
         normalize_audio: bool = False,
         encoder: str = "auto",
+        remove_bgm: bool = False, # True 时合并后自动 AI 消除背景音乐保留纯净人声，False 保持原样无变化
         progress_callback: Optional[Callable[[float, str], None]] = None,
         log_callback: Optional[Callable[[str], None]] = None
     ) -> bool:
@@ -192,6 +199,10 @@ class FFmpegMerger:
                 pass
 
         list_txt_path = os.path.join(out_dir, "_temp_concat_list.txt")
+        merge_ext = os.path.splitext(output_file)[1] or ".mp4"
+        temp_raw_output = os.path.join(out_dir, f"._tmp_merge_raw_{os.getpid()}_{int(time.time() * 1000)}{merge_ext}")
+        target_out = temp_raw_output if remove_bgm else output_file
+        concat_weight = (0.25 if mode == "direct_copy" else 0.50) if remove_bgm else 1.0
         try:
             with open(list_txt_path, "w", encoding="utf-8") as lf:
                 for vf in video_files:
@@ -232,9 +243,11 @@ class FFmpegMerger:
                     if match and total_duration > 0:
                         h, m, s = match.groups()
                         current_sec = int(h) * 3600 + int(m) * 60 + float(s)
-                        progress = min(0.99, current_sec / total_duration)
+                        raw_progress = min(0.99, current_sec / total_duration)
+                        progress = raw_progress * concat_weight
                         if progress_callback:
-                            progress_callback(progress, f"已处理: {MediaInfo.format_duration(current_sec)} / {MediaInfo.format_duration(total_duration)}")
+                            stage_prefix = "拼接阶段" if remove_bgm else "已处理"
+                            progress_callback(progress, f"{stage_prefix}: {MediaInfo.format_duration(current_sec)} / {MediaInfo.format_duration(total_duration)}")
 
                 self.process.wait()
                 cmd_success = (self.process.returncode == 0) and not self.is_cancelled
@@ -282,7 +295,8 @@ class FFmpegMerger:
             a_filters = []
             if speed_factor != 1.0:
                 a_filters.append(f"atempo={speed_factor}")
-            if normalize_audio:
+            # 当启用消除背景音乐时，将响度标准化延后到纯净人声分离阶段执行，避免原BGM拉偏响度计算
+            if normalize_audio and not remove_bgm:
                 a_filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
             af_str = ",".join(a_filters) if a_filters else None
 
@@ -307,9 +321,10 @@ class FFmpegMerger:
             t_cmd.extend([
                 "-c:a", "aac",
                 "-b:a", "192k",
-                "-movflags", "+faststart",
-                output_file
             ])
+            if not remove_bgm:
+                t_cmd.extend(["-movflags", "+faststart"])
+            t_cmd.append(target_out)
             return t_cmd
 
         success = False
@@ -329,10 +344,9 @@ class FFmpegMerger:
                 ]
                 if "hevc" in v_codec or "h265" in v_codec or "bytevc1" in v_codec:
                     cmd.extend(["-tag:v", "hvc1"])
-                cmd.extend([
-                    "-movflags", "+faststart",
-                    output_file
-                ])
+                if not remove_bgm:
+                    cmd.extend(["-movflags", "+faststart"])
+                cmd.append(target_out)
                 success = _execute_cmd(cmd, "极速无损流复制合并 (零重编码)")
                 if not success and not self.is_cancelled:
                     if log_callback:
@@ -364,11 +378,34 @@ class FFmpegMerger:
                     cpu_cmd = _build_transcode_cmd("libx264")
                     success = _execute_cmd(cpu_cmd, "CPU libx264 稳健转码合并")
 
-            if os.path.exists(list_txt_path):
+            if success and remove_bgm and not self.is_cancelled:
+                if log_callback:
+                    log_callback("[信息] 分集拼接完成，正在启动 AI 背景音乐消除引擎 (画质与字幕无损透传，防 YouTube 版权识别)...")
+                if progress_callback:
+                    progress_callback(concat_weight, "分集已拼合，正在启动 AI 消除背景音乐...")
+                from engine.audio_bgm import AudioBGMProcessor
+                bgm_proc = AudioBGMProcessor()
+                self._active_bgm_processor = bgm_proc
+
+                def _bgm_prog(p: float, m: str):
+                    scaled = concat_weight + (1.0 - concat_weight) * max(0.0, min(1.0, p))
+                    if progress_callback:
+                        progress_callback(scaled, m)
+
                 try:
-                    os.remove(list_txt_path)
-                except Exception:
-                    pass
+                    success = bgm_proc.process_video(
+                        input_video=temp_raw_output,
+                        output_video=output_file,
+                        mode="remove",
+                        engine="ai",
+                        normalize_audio=normalize_audio,
+                        progress_callback=_bgm_prog,
+                        log_callback=log_callback,
+                    )
+                    if not success:
+                        self.last_ffmpeg_error = bgm_proc.last_error or "消除背景音乐失败"
+                finally:
+                    self._active_bgm_processor = None
 
             if success:
                 if progress_callback:
@@ -394,3 +431,10 @@ class FFmpegMerger:
                 except Exception:
                     pass
             return False
+        finally:
+            for tmp_p in (list_txt_path, temp_raw_output):
+                if tmp_p and os.path.exists(tmp_p):
+                    try:
+                        os.remove(tmp_p)
+                    except Exception:
+                        pass
