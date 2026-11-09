@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox, simpledialog
 from typing import List, Dict, Optional, Set, Any
 
 import customtkinter as ctk
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageDraw, ImageOps
 
 # 引入本地引擎模块
 if getattr(sys, 'frozen', False):
@@ -111,33 +111,98 @@ def _patch_customtkinter_theme():
 
 _patch_customtkinter_theme()
 
-# 现代化商业高质感浅色色彩体系 (Light Theme)
+# macOS 影音资料库设计系统 (源自 hongguo-drama-main Design System)
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("blue")
 
+def _apply_macos_theme_tokens():
+    """将 CustomTkinter 基础控件默认配色统一微调为温润暖灰纸感 + 珊瑚红主题"""
+    from customtkinter.windows.widgets.theme import theme_manager
+    t = theme_manager.ThemeManager.theme
+    if not isinstance(t, dict):
+        return
+    t.setdefault("CTk", {})["fg_color"] = ["#faf9f7", "#222220"]
+    t.setdefault("CTkToplevel", {})["fg_color"] = ["#ffffff", "#2b2b28"]
+    t.setdefault("CTkEntry", {}).update({
+        "corner_radius": 7, "border_width": 1,
+        "fg_color": ["#ffffff", "#252522"],
+        "border_color": ["#c8c3bd", "#726c62"],
+        "text_color": ["#252523", "#efede8"],
+        "placeholder_text_color": ["#77736c", "#aaa59d"],
+    })
+    t.setdefault("CTkOptionMenu", {}).update({
+        "corner_radius": 7,
+        "fg_color": ["#f0eeeb", "#35342f"],
+        "button_color": ["#e4e1dc", "#46433d"],
+        "button_hover_color": ["#d6d2cb", "#57534c"],
+        "text_color": ["#252523", "#efede8"],
+    })
+    t.setdefault("CTkComboBox", {}).update({
+        "corner_radius": 7, "border_width": 1,
+        "fg_color": ["#ffffff", "#252522"],
+        "border_color": ["#c8c3bd", "#726c62"],
+        "button_color": ["#e4e1dc", "#46433d"],
+        "button_hover_color": ["#d6d2cb", "#57534c"],
+        "text_color": ["#252523", "#efede8"],
+    })
+    t.setdefault("DropdownMenu", {}).update({
+        "fg_color": ["#ffffff", "#2b2b28"],
+        "hover_color": ["#fae9e7", "#42302f"],
+        "text_color": ["#252523", "#efede8"],
+    })
+    t.setdefault("CTkCheckBox", {}).update({
+        "corner_radius": 6, "border_width": 2,
+        "fg_color": ["#c8383d", "#b83640"],
+        "hover_color": ["#ae2b31", "#a82e37"],
+        "border_color": ["#c8c3bd", "#726c62"],
+        "checkmark_color": ["#ffffff", "#ffffff"],
+        "text_color": ["#252523", "#efede8"],
+    })
+    t.setdefault("CTkProgressBar", {}).update({
+        "progress_color": ["#c8383d", "#ed9295"],
+        "fg_color": ["#efede9", "#393833"],
+    })
+    t.setdefault("CTkScrollbar", {}).update({
+        "button_color": ["#c8c3bc", "#6c665d"],
+        "button_hover_color": ["#9b968e", "#8e887e"],
+    })
+    t.setdefault("CTkTextbox", {}).update({
+        "corner_radius": 7,
+        "fg_color": ["#ffffff", "#252522"],
+        "border_color": ["#c8c3bd", "#726c62"],
+        "text_color": ["#252523", "#efede8"],
+    })
+
+_apply_macos_theme_tokens()
+
 FONT_FAMILY = "Microsoft YaHei UI"
-COLOR_BG = "#f3f4f6"          # 柔和舒适浅灰底 (告别高对比眩光)
-COLOR_SIDEBAR = "#ffffff"     # 纯白侧边栏
-COLOR_CARD = "#ffffff"        # 卡片纯白底色
-COLOR_CARD_HOVER = "#f9fafb"  # 卡片悬停底色 (Gray-50)
-COLOR_CARD_INNER = "#f9fafb"  # 卡片内嵌底色
-COLOR_BORDER = "#e5e7eb"      # 柔和中性细边框 (Gray-200)
-COLOR_BORDER_STRONG = "#d1d5db" # 控件标准边框 (Gray-300)
-COLOR_ACCENT = "#2563eb"      # 品牌现代蓝 (Blue-600)
-COLOR_ACCENT_HOVER = "#1d4ed8"# 品牌蓝悬停 (Blue-700)
-COLOR_ACCENT_LIGHT = "#eff6ff"# 品牌蓝浅色底 (Blue-50)
-COLOR_SUCCESS = "#10b981"     # 柔和成功绿 (Emerald-500)
-COLOR_SUCCESS_HOVER = "#059669"
-COLOR_SUCCESS_LIGHT = "#f0fdf4"# 成功绿浅色底 (Emerald-50)
-COLOR_WARNING = "#f59e0b"     # 状态橙 (Amber-500)
-COLOR_WARNING_LIGHT = "#fefce8"# 状态橙浅色底 (Amber-50)
-COLOR_DANGER = "#ef4444"      # 警示红 (Red-500)
-COLOR_DANGER_HOVER = "#dc2626"
-COLOR_DANGER_LIGHT = "#fef2f2"# 警示红浅色底 (Red-50)
-COLOR_TEXT_MAIN = "#1f2937"   # 主文本 (Gray-800 舒适深灰，杜绝纯黑刺眼)
-COLOR_TEXT_SUB = "#4b5563"    # 次要文本 (Gray-600)
-COLOR_TEXT_MUTED = "#6b7280"  # 辅助/弱化文本 (Gray-500)
-COLOR_TEXT_LIGHT = "#9ca3af"  # 占位/暗提示文本 (Gray-400)
+COLOR_BG = "#faf9f7"            # Canvas (暖白纸感主画布)
+COLOR_SIDEBAR = "#f0eeeb"       # Sidebar (浅暖灰侧边栏)
+COLOR_SIDEBAR_HOVER = "#e7e4e0" # 侧边栏项悬停
+COLOR_SIDEBAR_ACTIVE = "#e8ded9"# 侧边栏选中暖柔粉灰底
+COLOR_CARD = "#ffffff"          # Surface (纯白卡片/表单表面)
+COLOR_CARD_HOVER = "#f4f1ec"    # 卡片悬停浅灰
+COLOR_CARD_INNER = "#f0eeeb"    # 卡片内嵌浅石色
+COLOR_BORDER = "#e4e1dc"        # 柔和暖石细边框
+COLOR_BORDER_MUTED = "#efede9"  # 极淡分割线
+COLOR_BORDER_STRONG = "#c8c3bd" # 输入框与控件边框
+COLOR_ACCENT = "#c8383d"        # 珊瑚红主色 (Coral Red)
+COLOR_ACCENT_HOVER = "#ae2b31"  # 珊瑚红悬停
+COLOR_ACCENT_TEXT = "#a5292e"   # 浅底上的深珊瑚红文字
+COLOR_ACCENT_LIGHT = "#fae9e7"  # 浅珊瑚红选中/柔色底
+COLOR_ACCENT_BORDER = "#dfaaa6" # 浅珊瑚红描边
+COLOR_SUCCESS = "#33745c"       # 雅致森绿 (Success)
+COLOR_SUCCESS_HOVER = "#275b48"
+COLOR_SUCCESS_LIGHT = "#eaf2ec"
+COLOR_WARNING = "#9a681e"       # 暖赭琥珀 (Warning)
+COLOR_WARNING_LIGHT = "#fdf6e7"
+COLOR_DANGER = "#ba3438"        # 警示朱红 (Danger)
+COLOR_DANGER_HOVER = "#a52d32"
+COLOR_DANGER_LIGHT = "#fae9e7"
+COLOR_TEXT_MAIN = "#252523"     # 主文本 (炭黑暖灰)
+COLOR_TEXT_SUB = "#686661"      # 次要文本
+COLOR_TEXT_MUTED = "#77736c"    # 弱化提示文本
+COLOR_TEXT_LIGHT = "#9b968e"    # 占位/辅助浅灰
 
 def format_bytes(size: float) -> str:
     for unit in ['B', 'KB', 'MB', 'GB']:
@@ -309,7 +374,7 @@ class CPMovieApp(ctk.CTk):
         self._schedule_dashboard_refresh()
         self._refresh_hongguo_auth_ui()
 
-    def show_toast(self, text: str, color: str = "#10b981", duration_ms: int = 2500):
+    def show_toast(self, text: str, color: str = COLOR_SUCCESS, duration_ms: int = 2500):
         """在顶部全局状态条显示优雅无干扰的状态提示，杜绝弹出阻断式弹窗"""
         if not hasattr(self, "header_status_badge"):
             return
@@ -322,7 +387,7 @@ class CPMovieApp(ctk.CTk):
                     pass
             self._toast_timer_id = self.after(
                 duration_ms,
-                lambda: self.header_status_badge.configure(text="● 系统就绪", text_color="#10b981")
+                lambda: self.header_status_badge.configure(text="● 系统就绪", text_color=COLOR_SUCCESS)
             )
         self.safe_after(_update)
 
@@ -355,143 +420,176 @@ class CPMovieApp(ctk.CTk):
             pass
 
     # =========================================================================
-    # 主界面布局：现代侧边栏 + 工作区画布
+    # 主界面布局：macOS 影音资料库风格 (214px 暖灰侧边栏 + 连续暖白内容画布)
     # =========================================================================
     def _build_ui(self):
         self.grid_rowconfigure(0, weight=1)
-        self.grid_columnconfigure(1, weight=1)
+        self.grid_columnconfigure(2, weight=1)
 
-        # 左侧专业侧边栏
-        self.sidebar = ctk.CTkFrame(self, width=225, corner_radius=0, fg_color=COLOR_SIDEBAR, border_width=1, border_color=COLOR_BORDER)
+        # 左侧 macOS 暖灰连续侧边栏 (214px)
+        self.sidebar = ctk.CTkFrame(self, width=214, corner_radius=0, fg_color=COLOR_SIDEBAR, border_width=0)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
+        self.sidebar.pack_propagate(False)
 
-        # 品牌 Header
+        # 1px 优雅垂直分栏线
+        ctk.CTkFrame(self, width=1, corner_radius=0, fg_color=COLOR_BORDER).grid(row=0, column=1, sticky="ns")
+
+        # 品牌 Header (coral icon + CPMovie + 副标题)
         brand_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        brand_frame.pack(fill="x", padx=16, pady=(20, 25))
+        brand_frame.pack(fill="x", padx=18, pady=(22, 22))
 
-        title_row = ctk.CTkFrame(brand_frame, fg_color="transparent")
-        title_row.pack(fill="x")
+        brand_row = ctk.CTkFrame(brand_frame, fg_color="transparent")
+        brand_row.pack(fill="x")
 
-        logo_png_path = os.path.join(current_dir, "assets", "icon.png")
-        if os.path.exists(logo_png_path):
-            try:
-                logo_pil = Image.open(logo_png_path).resize((24, 24), Image.Resampling.LANCZOS)
-                self.logo_ctk_img = ctk.CTkImage(light_image=logo_pil, dark_image=logo_pil, size=(24, 24))
-                lbl_icon = ctk.CTkLabel(title_row, text="", image=self.logo_ctk_img)
-                lbl_icon.pack(side="left", padx=(0, 8))
-            except Exception:
-                pass
+        logo_badge = ctk.CTkFrame(brand_row, width=34, height=34, corner_radius=10, fg_color=COLOR_ACCENT)
+        logo_badge.pack(side="left")
+        logo_badge.pack_propagate(False)
+        ctk.CTkLabel(
+            logo_badge, text="▶",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color="#ffffff"
+        ).place(relx=0.53, rely=0.5, anchor="center")
 
-        lbl_logo = ctk.CTkLabel(
-            title_row, text="CPMovie", 
-            font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
+        brand_text_col = ctk.CTkFrame(brand_row, fg_color="transparent")
+        brand_text_col.pack(side="left", padx=(10, 0), fill="x")
+
+        title_line = ctk.CTkFrame(brand_text_col, fg_color="transparent")
+        title_line.pack(anchor="w")
+
+        ctk.CTkLabel(
+            title_line, text="CPMovie",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=16, weight="bold"),
             text_color=COLOR_TEXT_MAIN
-        )
-        lbl_logo.pack(side="left")
+        ).pack(side="left")
 
-        lbl_badge = ctk.CTkLabel(
-            title_row, text="PRO", 
-            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
-            fg_color=COLOR_ACCENT_LIGHT, text_color=COLOR_ACCENT, corner_radius=4, padx=6, pady=1
-        )
-        lbl_badge.pack(side="left", padx=8)
+        ctk.CTkLabel(
+            title_line, text="PRO",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=9, weight="bold"),
+            fg_color=COLOR_ACCENT_LIGHT, text_color=COLOR_ACCENT_TEXT, corner_radius=4, padx=5, pady=1
+        ).pack(side="left", padx=(6, 0))
 
-        lbl_slogan = ctk.CTkLabel(
-            brand_frame, text="短剧批量下载与长片工坊", 
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED
-        )
-        lbl_slogan.pack(anchor="w", pady=(3, 0))
+        ctk.CTkLabel(
+            brand_text_col, text="短剧下载与出海工坊",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+            text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", pady=(1, 0))
 
-        # 侧边导航栏
+        # 导航分组标签
+        ctk.CTkLabel(
+            self.sidebar, text="内容",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(fill="x", padx=22, pady=(0, 6))
+
+        # 主导航菜单
         self.nav_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        self.nav_frame.pack(fill="x", padx=10, pady=5)
+        self.nav_frame.pack(fill="x", padx=12)
 
         self.nav_buttons: Dict[str, ctk.CTkButton] = {}
         nav_items = [
-            ("library",  "📚  红果短剧片库"),
-            ("download", "📥  任务下载管理"),
-            ("merger",   "🎬  长片视频拼接"),
-            ("thumb",    "🎨  爆款封面工坊"),
-            ("seo",      "📝  视频文案资料"),
-            ("publish",  "🚀  视频发布中心"),
-            ("settings", "⚙️  引擎与设置"),
+            ("library",  "⌂   发现短剧"),
+            ("download", "↓   下载管理"),
+            ("merger",   "⊞   长片拼接"),
+            ("thumb",    "◐   爆款封面"),
+            ("seo",      "☰   文案资料"),
+            ("publish",  "↗   视频发布"),
         ]
 
-        for page_id, text in nav_items:
+        for page_id, label_txt in nav_items:
             btn = ctk.CTkButton(
-                self.nav_frame, text=text,
+                self.nav_frame, text=label_txt,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=13),
-                height=40, anchor="w", corner_radius=8,
+                height=36, anchor="w", corner_radius=8,
                 fg_color="transparent", text_color=COLOR_TEXT_SUB,
-                hover_color=COLOR_CARD_HOVER,
+                hover_color=COLOR_SIDEBAR_HOVER,
                 command=lambda pid=page_id: self._switch_page(pid)
             )
             btn.pack(fill="x", pady=2)
             self.nav_buttons[page_id] = btn
 
-        # 侧边栏底部状态卡片
-        bot_card = ctk.CTkFrame(self.sidebar, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        bot_card.pack(side="bottom", fill="x", padx=12, pady=15)
+        # 侧栏底部固定区域 (.sidebar-footer：设置独立置底 + 轻量引擎提示 + 版本脚标)
+        bot_footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        bot_footer.pack(side="bottom", fill="x", padx=12, pady=(4, 14))
+
+        btn_settings = ctk.CTkButton(
+            bot_footer, text="⚙   设置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+            height=36, anchor="w", corner_radius=8,
+            fg_color="transparent", text_color=COLOR_TEXT_SUB,
+            hover_color=COLOR_SIDEBAR_HOVER,
+            command=lambda: self._switch_page("settings")
+        )
+        btn_settings.pack(fill="x", pady=(0, 8))
+        self.nav_buttons["settings"] = btn_settings
+
+        ctk.CTkFrame(bot_footer, height=1, fg_color=COLOR_BORDER).pack(fill="x", padx=4, pady=(2, 10))
 
         self.lbl_side_engine = ctk.CTkLabel(
-            bot_card, text="⚙️ FFmpeg: 检测中...", 
+            bot_footer, text="● FFmpeg: 检测中...",
             font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED, anchor="w"
         )
-        self.lbl_side_engine.pack(fill="x", padx=10, pady=(8, 2))
+        self.lbl_side_engine.pack(fill="x", padx=8, pady=(0, 1))
 
         self.lbl_side_gpu = ctk.CTkLabel(
-            bot_card, text="⚡ 硬件加速: 探测中...", 
+            bot_footer, text="⚡ 硬件加速: 探测中...",
             font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_MUTED, anchor="w"
         )
-        self.lbl_side_gpu.pack(fill="x", padx=10, pady=(2, 8))
+        self.lbl_side_gpu.pack(fill="x", padx=8, pady=(0, 8))
 
         ctk.CTkButton(
-            bot_card, text="📂 打开下载目录", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
-            fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            bot_footer, text="📂 打开下载目录", height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color="transparent", hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER, corner_radius=7,
             command=lambda: os.startfile(self.default_download_dir) if os.path.exists(self.default_download_dir) else None
-        ).pack(fill="x", padx=10, pady=(0, 10))
+        ).pack(fill="x", padx=4)
 
-        # 右侧主内容画布
+        ver_row = ctk.CTkFrame(bot_footer, fg_color="transparent")
+        ver_row.pack(fill="x", padx=8, pady=(8, 0))
+        ctk.CTkLabel(ver_row, text="CPMovie Studio", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_LIGHT).pack(side="left")
+        ctk.CTkLabel(ver_row, text="v2.1", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_LIGHT).pack(side="right")
+
+        # 右侧主内容暖白纸感画布
         self.main_content = ctk.CTkFrame(self, corner_radius=0, fg_color=COLOR_BG)
-        self.main_content.grid(row=0, column=1, sticky="nsew")
+        self.main_content.grid(row=0, column=2, sticky="nsew")
 
-        # 顶部全局导航指示条 (浅色高雅顶栏，集成全局账号胶囊与状态监控)
-        self.top_header = ctk.CTkFrame(self.main_content, height=56, corner_radius=0, fg_color="#ffffff", border_width=1, border_color=COLOR_BORDER)
+        # 顶部 46px 轻量全局导航栏 (.window-toolbar：融入主画布 + 底部淡分割线)
+        self.top_header = ctk.CTkFrame(self.main_content, height=46, corner_radius=0, fg_color=COLOR_BG, border_width=0)
         self.top_header.pack(fill="x")
+        self.top_header.pack_propagate(False)
 
         self.lbl_page_title = ctk.CTkLabel(
-            self.top_header, text="短剧片库",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=15, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
+            self.top_header, text="发现短剧",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_SUB
         )
-        self.lbl_page_title.pack(side="left", padx=20)
+        self.lbl_page_title.pack(side="left", padx=28)
 
-        # 全局常驻账号授权胶囊按钮 (在所有页面均触手可及，高辨识度与极佳触控面积)
+        # 全局常驻账号授权胶囊
         self.btn_global_account = ctk.CTkButton(
             self.top_header,
-            text="👑 官方账号 (检测中...)",
-            width=180, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_SUCCESS_LIGHT, hover_color="#d1fae5", text_color=COLOR_SUCCESS,
-            border_width=1, border_color="#a7f3d0", corner_radius=17,
+            text="● 官方账号 (检测中...)",
+            width=165, height=28,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color=COLOR_SUCCESS_LIGHT, hover_color="#dcebe0", text_color=COLOR_SUCCESS,
+            border_width=1, border_color="#cddfd2", corner_radius=14,
             command=self._show_hongguo_auth_dialog
         )
-        self.btn_global_account.pack(side="right", padx=(6, 18))
+        self.btn_global_account.pack(side="right", padx=(6, 26))
 
         self.header_status_badge = ctk.CTkLabel(
             self.top_header, text="● 系统就绪",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color=COLOR_SUCCESS, fg_color=COLOR_SUCCESS_LIGHT, corner_radius=12, padx=12, pady=4
+            text_color=COLOR_SUCCESS, fg_color=COLOR_SUCCESS_LIGHT, corner_radius=12, padx=11, pady=3
         )
-        self.header_status_badge.pack(side="right", padx=6)
+        self.header_status_badge.pack(side="right", padx=4)
 
-        # 页面容器
+        ctk.CTkFrame(self.main_content, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+
+        # 页面主工作区容器
         self.page_container = ctk.CTkFrame(self.main_content, fg_color="transparent")
-        self.page_container.pack(fill="both", expand=True, padx=18, pady=14)
+        self.page_container.pack(fill="both", expand=True, padx=26, pady=(16, 12))
 
         self.pages: Dict[str, ctk.CTkFrame] = {}
 
@@ -515,21 +613,31 @@ class CPMovieApp(ctk.CTk):
             else:
                 frame.pack_forget()
 
-        # 更新侧边栏高亮 (选中项纯蓝高亮，未选优雅浅灰色)
+        # 侧边栏高亮：macOS 暖柔珊瑚选态 (#e8ded9 底 + #a5292e 粗体文字)
         for pid, btn in self.nav_buttons.items():
             if pid == page_id:
-                btn.configure(fg_color=COLOR_ACCENT, text_color="#ffffff", font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"))
+                btn.configure(
+                    fg_color=COLOR_SIDEBAR_ACTIVE,
+                    hover_color=COLOR_SIDEBAR_ACTIVE,
+                    text_color=COLOR_ACCENT_TEXT,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold")
+                )
             else:
-                btn.configure(fg_color="transparent", text_color=COLOR_TEXT_SUB, font=ctk.CTkFont(family=FONT_FAMILY, size=13))
+                btn.configure(
+                    fg_color="transparent",
+                    hover_color=COLOR_SIDEBAR_HOVER,
+                    text_color=COLOR_TEXT_SUB,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=13)
+                )
 
         titles = {
-            "library":  "短剧片库",
-            "download": "任务下载管理",
+            "library":  "发现短剧",
+            "download": "下载管理",
             "merger":   "长片视频拼接",
             "thumb":    "爆款封面工坊",
             "seo":      "视频文案资料",
             "publish":  "视频发布中心",
-            "settings": "引擎与设置"
+            "settings": "设置"
         }
         self.lbl_page_title.configure(text=titles.get(page_id, "CPMovie Studio"))
 
@@ -745,17 +853,32 @@ class CPMovieApp(ctk.CTk):
         if not sid:
             return
         t = item.get("title", "短剧")
+        card_fav_btn = getattr(self, "_card_fav_btns", {}).get(sid)
+        targets = []
+        for b in (btn_widget, card_fav_btn):
+            if b is not None and b not in targets:
+                try:
+                    if b.winfo_exists():
+                        targets.append(b)
+                except Exception:
+                    pass
+
         if sid in self.favorites:
             del self.favorites[sid]
             self._save_favorites()
-            if btn_widget and btn_widget.winfo_exists():
-                btn_widget.configure(
-                    text="☆ 收藏",
-                    fg_color="#ffffff",
-                    hover_color="#f9fafb",
-                    text_color=COLOR_TEXT_SUB,
-                    border_color=COLOR_BORDER_STRONG
-                )
+            for b in targets:
+                try:
+                    cur_txt = b.cget("text")
+                    is_compact = len(str(cur_txt).strip()) <= 2
+                    b.configure(
+                        text="☆" if is_compact else "☆ 收藏",
+                        fg_color=COLOR_SIDEBAR if is_compact else COLOR_CARD,
+                        hover_color=COLOR_SIDEBAR_HOVER if is_compact else COLOR_SIDEBAR,
+                        text_color=COLOR_TEXT_SUB,
+                        border_color=COLOR_BORDER
+                    )
+                except Exception:
+                    pass
             self.show_toast(f"已将《{t}》移出收藏夹")
             if self.lib_current_cat == "favorites":
                 self._load_library_page()
@@ -769,14 +892,19 @@ class CPMovieApp(ctk.CTk):
                 "added_at": int(time.time())
             }
             self._save_favorites()
-            if btn_widget and btn_widget.winfo_exists():
-                btn_widget.configure(
-                    text="★ 收藏",
-                    fg_color=COLOR_WARNING_LIGHT,
-                    hover_color="#fefce8",
-                    text_color=COLOR_WARNING,
-                    border_color="#fde68a"
-                )
+            for b in targets:
+                try:
+                    cur_txt = b.cget("text")
+                    is_compact = len(str(cur_txt).strip()) <= 2
+                    b.configure(
+                        text="★" if is_compact else "★ 已收藏",
+                        fg_color=COLOR_WARNING_LIGHT,
+                        hover_color="#faeccf",
+                        text_color=COLOR_WARNING,
+                        border_color="#e6d2a5"
+                    )
+                except Exception:
+                    pass
             self.show_toast(f"⭐ 已将《{t}》加入收藏夹！")
 
     def get_favorites_list(self) -> List[Dict]:
@@ -935,7 +1063,7 @@ class CPMovieApp(ctk.CTk):
         self.download_mgr.retry_series_failed(drama_title)
         self.download_mgr.start()
         self._tasks_ui_dirty = True
-        self._refresh_tasks_ui()
+        self._render_download_tasks_ui()
         self.show_toast(f"🔄 已重新将《{drama_title}》的异常任务加入队列！")
 
     def get_all_available_dramas(self) -> List[Dict]:
@@ -1372,210 +1500,264 @@ class CPMovieApp(ctk.CTk):
         self._sync_drama_to_seo_ui()
 
     # =========================================================================
-    # 模块 1: 红果在线短剧片库 (片库浏览 + 细分题材 + 分页 + 高清封面 + 选集下载)
+    # 模块 1: 红果在线短剧片库 (Browse.jsx 架构：发现页头部 + 下划线分类 + 题材筛选 + 3:4 海报网格 + 剧集详情抽屉弹窗)
     # =========================================================================
     def _init_page_library(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["library"] = page
 
-        # 顶部工具栏 (整合搜索、分类、视图排版与刷新)
-        top_bar = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        top_bar.pack(fill="x", pady=(0, 10))
+        # 1. 页面大标题头部 (.browse-header)
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 14))
 
-        bar_row1 = ctk.CTkFrame(top_bar, fg_color="transparent")
-        bar_row1.pack(fill="x", padx=16, pady=10)
+        hdr_left = ctk.CTkFrame(header, fg_color="transparent")
+        hdr_left.pack(side="left", fill="y")
+
+        ctk.CTkLabel(
+            hdr_left, text="发现短剧",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=24, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            hdr_left, text="挑一部喜欢的，下载正片或一键生成出海封面与文案。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_SUB, anchor="w"
+        ).pack(anchor="w", pady=(3, 0))
+
+        hdr_right = ctk.CTkFrame(header, fg_color="transparent")
+        hdr_right.pack(side="right", anchor="s", pady=(4, 0))
 
         self.entry_lib_share = ctk.CTkEntry(
-            bar_row1,
-            placeholder_text="搜索短剧名称 / 粘贴链接 / 纯数字ID...",
-            width=320, height=36, font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+            hdr_right,
+            placeholder_text="搜剧名 / 粘贴红果链接 / ID...",
+            width=240, height=34, corner_radius=7,
+            fg_color=COLOR_CARD, border_width=1, border_color=COLOR_BORDER_STRONG,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12)
         )
         self.entry_lib_share.pack(side="left", padx=(0, 6))
         self.entry_lib_share.bind("<Return>", lambda e: self._on_parse_custom_link())
 
         ctk.CTkButton(
-            bar_row1, text="搜索 / 解析", width=90, height=36,
+            hdr_right, text="🔍 搜索短剧", width=92, height=34, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER,
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_parse_custom_link
         ).pack(side="left", padx=(0, 4))
 
         self.btn_lib_clear_search = ctk.CTkButton(
-            bar_row1, text="✕", width=36, height=36,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13),
-            fg_color="#f3f4f6", hover_color="#e5e7eb", text_color=COLOR_TEXT_MUTED,
+            hdr_right, text="✕", width=34, height=34, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
             border_width=1, border_color=COLOR_BORDER,
             command=self._clear_search
         )
-        self.btn_lib_clear_search.pack(side="left", padx=(0, 16))
+        self.btn_lib_clear_search.pack(side="left", padx=(0, 6))
 
-        # 分类切换胶囊组
-        self.lib_cat_buttons = {}
-        for cat in CATEGORIES:
-            btn = ctk.CTkButton(
-                bar_row1, text=cat["name"], width=80, height=34,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-                fg_color="#f3f4f6", hover_color="#e5e7eb", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER,
-                command=lambda s=cat["slug"]: self._switch_library_category(s)
-            )
-            btn.pack(side="left", padx=3)
-            self.lib_cat_buttons[cat["slug"]] = btn
-
-        btn_refresh = ctk.CTkButton(
-            bar_row1, text="🔄 刷新", width=75, height=34,
+        ctk.CTkButton(
+            hdr_right, text="🔄 刷新片单", width=92, height=34, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
             command=self._refresh_library
-        )
-        btn_refresh.pack(side="right", padx=(6, 0))
+        ).pack(side="left", padx=(0, 10))
 
         self.lbl_lib_count = ctk.CTkLabel(
-            bar_row1, text="",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED
+            hdr_right, text="",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_SUB
         )
-        self.lbl_lib_count.pack(side="right", padx=10)
+        self.lbl_lib_count.pack(side="left")
 
-        self.btn_hongguo_auth_lib = ctk.CTkButton(top_bar, text="", width=0, height=0)
-        self.lib_genre_buttons = {}
+        # 兼容占位按钮 (保留外部旧引用安全)
+        self.btn_hongguo_auth_lib = ctk.CTkButton(page, text="", width=0, height=0)
 
-        # 卡片滚动展示区
+        # 2. 下划线分类栏 (.browse-cats)
+        cats_wrap = ctk.CTkFrame(page, fg_color="transparent")
+        cats_wrap.pack(fill="x")
+
+        cats_row = ctk.CTkFrame(cats_wrap, fg_color="transparent")
+        cats_row.pack(fill="x")
+
+        lib_tabs = [
+            ("all", "全部短剧"),
+            ("real-drama", "真人剧"),
+            ("ai-drama", "AI 剧"),
+            ("hot", "热播榜"),
+            ("favorites", "收藏夹"),
+        ]
+        self.lib_cat_buttons: Dict[str, ctk.CTkButton] = {}
+        self.lib_cat_underlines: Dict[str, ctk.CTkFrame] = {}
+
+        for slug, name in lib_tabs:
+            tab_box = ctk.CTkFrame(cats_row, fg_color="transparent", width=10)
+            tab_box.pack(side="left", padx=(0, 18))
+            btn = ctk.CTkButton(
+                tab_box, text=name, height=32, width=10,
+                fg_color="transparent", hover_color=COLOR_SIDEBAR,
+                text_color=COLOR_TEXT_SUB, border_width=0, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="normal"),
+                command=lambda s=slug: self._switch_library_category(s)
+            )
+            btn.pack(anchor="center", padx=2)
+            ul = ctk.CTkFrame(tab_box, width=10, height=2, corner_radius=1, fg_color="transparent")
+            ul.pack(fill="x", padx=4, pady=(4, 0))
+            self.lib_cat_buttons[slug] = btn
+            self.lib_cat_underlines[slug] = ul
+
+        ctk.CTkFrame(cats_wrap, height=1, fg_color=COLOR_BORDER).pack(fill="x")
+
+        # 3. 轻量平面题材芯片筛选行 (.browse-genres)
+        self.genre_scroll = ctk.CTkFrame(page, fg_color="transparent")
+        self.genre_scroll.pack(fill="x", pady=(10, 12))
+        self.lib_genre_buttons: Dict[str, ctk.CTkButton] = {}
+
+        # 4. 3:4 竖版海报网格滚动区 (.browse-grid)
+        self.lib_columns = 4
         self.lib_scroll = ctk.CTkScrollableFrame(page, fg_color="transparent", corner_radius=0)
         self.lib_scroll.pack(fill="both", expand=True)
 
-        # 底部翻页控制器
-        pag_bar = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+        # 5. 居中数字化极简分页栏 (.browse-pager)
+        pag_bar = ctk.CTkFrame(page, fg_color="transparent")
         pag_bar.pack(fill="x", pady=(8, 0))
 
-        # 监听容器窗口宽度拉伸事件，自动平滑适配自适应列数，无需手动双列三列按钮
-        page.bind("<Configure>", self._on_library_resize)
-
-        pag_inner = ctk.CTkFrame(pag_bar, fg_color="transparent")
-        pag_inner.pack(fill="x", padx=16, pady=8)
+        self.pager_center = ctk.CTkFrame(pag_bar, fg_color="transparent")
+        self.pager_center.pack(side="left")
 
         self.btn_lib_prev = ctk.CTkButton(
-            pag_inner, text="◀ 上一页", width=95, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
-            fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            self.pager_center, text="‹", width=32, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
             command=self._lib_prev_page
         )
-        self.btn_lib_prev.pack(side="left")
+        self.btn_lib_prev.pack(side="left", padx=2)
 
-        self.lbl_page_info = ctk.CTkLabel(
-            pag_inner, text="第 1 / 1 页",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        )
-        self.lbl_page_info.pack(side="left", padx=20)
+        self.pager_nums_frame = ctk.CTkFrame(self.pager_center, fg_color="transparent")
+        self.pager_nums_frame.pack(side="left")
 
         self.btn_lib_next = ctk.CTkButton(
-            pag_inner, text="下一页 ▶", width=95, height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
-            fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            self.pager_center, text="›", width=32, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
             command=self._lib_next_page
         )
-        self.btn_lib_next.pack(side="left")
+        self.btn_lib_next.pack(side="left", padx=2)
 
-        # 快速跳转
-        jump_frame = ctk.CTkFrame(pag_inner, fg_color="transparent")
+        self.lbl_page_info = ctk.CTkLabel(
+            self.pager_center, text="第 1 / 1 页",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED
+        )
+        self.lbl_page_info.pack(side="left", padx=(12, 0))
+
+        jump_frame = ctk.CTkFrame(pag_bar, fg_color="transparent")
         jump_frame.pack(side="right")
 
         ctk.CTkLabel(jump_frame, text="跳至", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left", padx=(0, 4))
-        self.entry_lib_jump = ctk.CTkEntry(jump_frame, width=54, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_lib_jump = ctk.CTkEntry(jump_frame, width=48, height=30, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_lib_jump.pack(side="left")
+        self.entry_lib_jump.bind("<Return>", lambda e: self._lib_jump_page())
         ctk.CTkLabel(jump_frame, text="页", font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_SUB).pack(side="left", padx=(4, 6))
 
         ctk.CTkButton(
-            jump_frame, text="跳转", width=60, height=32,
+            jump_frame, text="确定", width=52, height=30, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
-            fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
             command=self._lib_jump_page
         ).pack(side="left")
 
-        # 初始加载默认大类
+        # 监听容器宽度拉伸以自动计算海报列数 (3~6 列)
+        page.bind("<Configure>", self._on_library_resize)
+
+        # 初始异步拉取片库
         self.after(300, lambda: self._load_library_page())
 
-    def _rebuild_genre_buttons(self):
-        """根据当前选中的大类，动态重构二级题材胶囊按钮"""
-        for w in self.genre_scroll.winfo_children():
-            w.destroy()
-        self.lib_genre_buttons.clear()
-
-        # 匹配当前大类定义中的细分题材列表
-        genres = []
-        for cat in CATEGORIES:
-            if cat["slug"] == self.lib_current_cat:
-                genres = cat.get("genres", [])
-                break
-
-        if not genres:
-            genres = [{"slug": "", "name": "全部"}]
-
-        for g in genres:
-            g_btn = ctk.CTkButton(
-                self.genre_scroll, text=g["name"], height=26,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER,
-                command=lambda gs=g["slug"]: self._switch_library_genre(gs)
-            )
-            g_btn.pack(side="left", padx=2)
-            self.lib_genre_buttons[g["slug"]] = g_btn
-
     def _on_library_resize(self, event):
-        """窗口拉伸时自动检测容器宽度，平滑自动计算最佳列数，免去手动两列三列切换"""
         if not hasattr(self, "pages") or "library" not in self.pages:
             return
-        page = self.pages["library"]
-        if event.widget != getattr(page, "_canvas", None):
-            return
         w = event.width
-        if w <= 100:
+        if w <= 300:
             return
-        # 以舒适大气的固定卡片宽度(~470px)为基准，拉伸自动适配
-        # 900px ~ 1380px: 2列；>= 1380px: 3列；>= 1880px: 4列；< 900px: 1列
-        target_cols = max(1, min(4, w // 470))
-        if target_cols != getattr(self, "lib_columns", 2):
+        # 每张 3:4 竖版海报卡约 180px + 间距 24px -> 以 212px 计算列数，1260px 默认刚好为 4 列
+        target_cols = max(2, min(6, (w - 16) // 212))
+        if target_cols != getattr(self, "lib_columns", 4):
             if hasattr(self, "_lib_resize_timer") and self._lib_resize_timer:
                 try:
                     self.after_cancel(self._lib_resize_timer)
                 except Exception:
                     pass
-            self._lib_resize_timer = self.after(120, lambda: self._apply_auto_columns(target_cols))
+            self._lib_resize_timer = self.after(140, lambda c=target_cols: self._apply_auto_columns(c))
 
     def _apply_auto_columns(self, cols: int):
-        """窗口拉伸自动适配列数，重排卡片"""
-        if getattr(self, "lib_columns", 2) == cols and self.lib_scroll.winfo_children():
+        if getattr(self, "lib_columns", 4) == cols and self.lib_scroll.winfo_children():
             return
         self.lib_columns = cols
-        if hasattr(self, '_current_library_items') and self._current_library_items:
-            for w in self.lib_scroll.winfo_children():
-                try:
-                    w.destroy()
-                except Exception:
-                    pass
-            self._render_library_cards(
-                self._current_library_items,
-                self.lib_total_items,
-                self.lib_current_page,
-                self.lib_total_pages,
-                is_search=bool(self.lib_search_keyword)
-            )
-        else:
-            self._load_library_page()
+        if hasattr(self, "_current_library_items") and self._current_library_items:
+            self._render_poster_grid()
 
     def _set_library_columns(self, cols: int):
-        """兼容保留方法"""
         self._apply_auto_columns(cols)
+
+    def _update_cat_tabs_visual(self, active_slug: Optional[str]):
+        for s, btn in self.lib_cat_buttons.items():
+            is_act = (s == active_slug)
+            btn.configure(
+                text_color=COLOR_ACCENT if is_act else COLOR_TEXT_SUB,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold" if is_act else "normal")
+            )
+            if s in self.lib_cat_underlines:
+                self.lib_cat_underlines[s].configure(fg_color=COLOR_ACCENT if is_act else "transparent")
+
+    def _rebuild_genre_buttons(self, items: Optional[List[Dict]] = None):
+        if not hasattr(self, "genre_scroll") or not self.genre_scroll.winfo_exists():
+            return
+        for w in self.genre_scroll.winfo_children():
+            w.destroy()
+        self.lib_genre_buttons.clear()
+
+        src_items = items if items is not None else getattr(self, "_current_library_items", [])
+        tag_counts: Dict[str, int] = {}
+        for it in src_items:
+            for tg in it.get("tags", []) or []:
+                t = str(tg).strip().lstrip("#")
+                if t and len(t) <= 8:
+                    tag_counts[t] = tag_counts.get(t, 0) + 1
+
+        top_tags = [k for k, _ in sorted(tag_counts.items(), key=lambda x: -x[1])][:12]
+        chips = [("", "全部")] + [(t, t) for t in top_tags]
+
+        for slug, label in chips:
+            is_act = (slug == self.lib_current_genre)
+            btn = ctk.CTkButton(
+                self.genre_scroll, text=label, width=10, height=26, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal"),
+                fg_color=COLOR_ACCENT_LIGHT if is_act else "transparent",
+                hover_color=COLOR_ACCENT_LIGHT if is_act else COLOR_SIDEBAR,
+                text_color=COLOR_ACCENT_TEXT if is_act else COLOR_TEXT_SUB,
+                border_width=0,
+                command=lambda gs=slug: self._switch_library_genre(gs)
+            )
+            btn.pack(side="left", padx=(0, 6))
+            self.lib_genre_buttons[slug] = btn
+
+    def _switch_library_genre(self, genre_slug: str):
+        if self.lib_current_genre == genre_slug:
+            return
+        self.lib_current_genre = genre_slug
+        for s, btn in self.lib_genre_buttons.items():
+            is_act = (s == genre_slug)
+            btn.configure(
+                fg_color=COLOR_ACCENT_LIGHT if is_act else "transparent",
+                hover_color=COLOR_ACCENT_LIGHT if is_act else COLOR_SIDEBAR,
+                text_color=COLOR_ACCENT_TEXT if is_act else COLOR_TEXT_SUB,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal")
+            )
+        self._render_poster_grid()
 
     def _switch_library_category(self, slug: str):
         self.lib_search_keyword = ""
-        self.entry_lib_share.delete(0, 'end')
+        self.entry_lib_share.delete(0, "end")
         if self.lib_current_cat == slug:
             return
         self.lib_current_cat = slug
@@ -1583,15 +1765,10 @@ class CPMovieApp(ctk.CTk):
         self.lib_current_page = 1
         self._load_library_page()
 
-    def _rebuild_genre_buttons(self):
-        pass
-
-    def _switch_library_genre(self, genre_slug: str):
-        pass
-
     def _clear_search(self):
         self.lib_search_keyword = ""
-        self.entry_lib_share.delete(0, 'end')
+        self.entry_lib_share.delete(0, "end")
+        self.lib_current_genre = ""
         self.lib_current_page = 1
         self._load_library_page()
 
@@ -1608,6 +1785,12 @@ class CPMovieApp(ctk.CTk):
             self.lib_current_page += 1
             self._load_library_page()
 
+    def _lib_goto_page(self, p: int):
+        if p == self.lib_current_page or p < 1 or p > self.lib_total_pages:
+            return
+        self.lib_current_page = p
+        self._load_library_page()
+
     def _lib_jump_page(self):
         text = self.entry_lib_jump.get().strip()
         if not text.isdigit():
@@ -1620,25 +1803,55 @@ class CPMovieApp(ctk.CTk):
         else:
             messagebox.showwarning("提示", f"页码超出范围，请输入 1 ~ {self.lib_total_pages} 之间的页码！")
 
+    def _rebuild_pager(self, page: int, total_pages: int):
+        for w in self.pager_nums_frame.winfo_children():
+            w.destroy()
+
+        nums = []
+        def _push(n):
+            if 1 <= n <= total_pages and n not in nums:
+                nums.append(n)
+        _push(1)
+        for i in range(page - 1, page + 2):
+            _push(i)
+        _push(total_pages)
+        nums.sort()
+
+        for idx, n in enumerate(nums):
+            if idx > 0 and n - nums[idx - 1] > 1:
+                ctk.CTkLabel(
+                    self.pager_nums_frame, text="…", width=22,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+                    text_color=COLOR_TEXT_LIGHT
+                ).pack(side="left", padx=1)
+
+            is_cur = (n == page)
+            ctk.CTkButton(
+                self.pager_nums_frame, text=str(n), width=32, height=32, corner_radius=7,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_cur else "normal"),
+                fg_color=COLOR_ACCENT_LIGHT if is_cur else "transparent",
+                hover_color=COLOR_ACCENT_LIGHT if is_cur else COLOR_SIDEBAR,
+                text_color=COLOR_ACCENT if is_cur else COLOR_TEXT_SUB,
+                command=lambda target_p=n: self._lib_goto_page(target_p)
+            ).pack(side="left", padx=2)
+
     def _load_library_page(self):
         for widget in self.lib_scroll.winfo_children():
             widget.destroy()
         self.expanded_card_sid = None
         self._card_ep_containers.clear()
         self._card_toggle_btns.clear()
+        if not hasattr(self, "_card_fav_btns"):
+            self._card_fav_btns = {}
+        self._card_fav_btns.clear()
         self._rendered_drawer_sids.clear()
         self._card_item_data.clear()
 
-        # 1. 如果处于全网关键词搜索模式
         if self.lib_search_keyword:
             kw = self.lib_search_keyword
             page = self.lib_current_page
-            self.lbl_lib_count.configure(text=f"正在全网搜索《{kw}》第 {page} 页...")
-
-            for btn in self.lib_cat_buttons.values():
-                btn.configure(fg_color="#f1f5f9", text_color=COLOR_TEXT_SUB, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-            for btn in self.lib_genre_buttons.values():
-                btn.configure(fg_color="#f1f5f9", text_color=COLOR_TEXT_SUB, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+            self.lbl_lib_count.configure(text=f"正在检索《{kw}》...")
+            self._update_cat_tabs_visual(None)
 
             def _fetch_search():
                 data = search_hongguo(kw, page=page, timeout=5)
@@ -1656,13 +1869,8 @@ class CPMovieApp(ctk.CTk):
             threading.Thread(target=_fetch_search, daemon=True).start()
             return
 
-        # 2. 检查是否处于收藏夹模式
         if self.lib_current_cat == "favorites":
-            for s, btn in self.lib_cat_buttons.items():
-                if s == "favorites":
-                    btn.configure(fg_color=COLOR_ACCENT, text_color="#ffffff", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"))
-                else:
-                    btn.configure(fg_color="#f1f5f9", text_color=COLOR_TEXT_SUB, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+            self._update_cat_tabs_visual("favorites")
             items = self.get_favorites_list()
             total = len(items)
             self.lib_total_items = total
@@ -1671,17 +1879,11 @@ class CPMovieApp(ctk.CTk):
             self._render_library_cards(items, total, 1, 1, is_search=False)
             return
 
-        # 3. 高亮选中的三大核心分类按钮 (全部 / 真人 / AI)
-        for s, btn in self.lib_cat_buttons.items():
-            if s == self.lib_current_cat:
-                btn.configure(fg_color=COLOR_ACCENT, text_color="#ffffff", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"))
-            else:
-                btn.configure(fg_color="#f1f5f9", text_color=COLOR_TEXT_SUB, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-
-        self.lbl_lib_count.configure(text=f"正在拉取第 {self.lib_current_page} 页短剧...")
+        self._update_cat_tabs_visual(self.lib_current_cat)
+        self.lbl_lib_count.configure(text=f"正在加载第 {self.lib_current_page} 页...")
 
         cat = self.lib_current_cat
-        genre = self.lib_current_genre
+        genre = ""
         page = self.lib_current_page
 
         def _fetch():
@@ -1699,77 +1901,177 @@ class CPMovieApp(ctk.CTk):
 
         threading.Thread(target=_fetch, daemon=True).start()
 
+    def _get_rounded_mask(self, width: int, height: int, radius: int) -> Image.Image:
+        if not hasattr(self, "_poster_mask_cache"):
+            self._poster_mask_cache = {}
+        key = (width, height, radius)
+        if key not in self._poster_mask_cache:
+            scale = 2
+            mask = Image.new("L", (width * scale, height * scale), 0)
+            draw = ImageDraw.Draw(mask)
+            draw.rounded_rectangle(
+                [0, 0, width * scale - 1, height * scale - 1],
+                radius=radius * scale,
+                fill=255
+            )
+            self._poster_mask_cache[key] = mask.resize((width, height), Image.Resampling.LANCZOS)
+        return self._poster_mask_cache[key]
+
+    def _render_poster_surface(
+        self,
+        pil_img: Optional[Image.Image],
+        size: tuple = (180, 240),
+        ep_val: int = 30,
+        dl_done: int = 0,
+        dl_total: int = 0,
+        rank: int = 0,
+    ) -> Image.Image:
+        """合成 3:4 电影海报卡面 (12px 平滑圆角 + 左下角深色集数胶囊 + 已下载绿标/榜单角标)"""
+        w, h = size
+        if pil_img is not None:
+            card_rgba = ImageOps.fit(pil_img.convert("RGBA"), (w, h), Image.Resampling.LANCZOS)
+        else:
+            card_rgba = Image.new("RGBA", (w, h), (238, 235, 230, 255))
+
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+
+        # 左下角深色半透明集数胶囊 (.browse-ep-badge)
+        if ep_val > 0:
+            ep_txt = f"全{ep_val}集"
+            font_ep = ThumbnailGenerator.get_font(11, is_chinese=True, bold=False)
+            bbox = draw.textbbox((0, 0), ep_txt, font=font_ep)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            px, py = 7, 4
+            bx1, by2 = 9, h - 9
+            bx2, by1 = bx1 + tw + px * 2, by2 - th - py * 2
+            draw.rounded_rectangle([bx1, by1, bx2, by2], radius=5, fill=(30, 29, 27, 198))
+            draw.text((bx1 + px - bbox[0], by1 + py - bbox[1]), ep_txt, font=font_ep, fill=(255, 255, 255, 255))
+
+        # 左上角榜单角标 (.browse-rank-badge)
+        if rank > 0:
+            rk_txt = f"第 {rank} 名"
+            font_rk = ThumbnailGenerator.get_font(11, is_chinese=True, bold=True)
+            bbox = draw.textbbox((0, 0), rk_txt, font=font_rk)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            px, py = 7, 4
+            draw.rounded_rectangle([9, 9, 9 + tw + px * 2, 9 + th + py * 2], radius=5, fill=(255, 255, 255, 238))
+            draw.text((9 + px - bbox[0], 9 + py - bbox[1]), rk_txt, font=font_rk, fill=(37, 37, 35, 255))
+
+        # 右上角已下载绿标 (.browse-dl-badge)
+        if dl_done > 0:
+            dl_txt = f"✓ {dl_done}/{dl_total or ep_val}"
+            font_dl = ThumbnailGenerator.get_font(10, is_chinese=True, bold=True)
+            bbox = draw.textbbox((0, 0), dl_txt, font=font_dl)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            px, py = 6, 3
+            bx2 = w - 9
+            bx1 = bx2 - (tw + px * 2)
+            draw.rounded_rectangle([bx1, 9, bx2, 9 + th + py * 2], radius=5, fill=(45, 102, 79, 235))
+            draw.text((bx1 + px - bbox[0], 9 + py - bbox[1]), dl_txt, font=font_dl, fill=(255, 255, 255, 255))
+
+        card_rgba = Image.alpha_composite(card_rgba, overlay)
+
+        # 裁剪为 12px 抗锯齿圆角并贴到 #faf9f7 背景上，加 1px 柔和描边
+        mask = self._get_rounded_mask(w, h, 12)
+        bg = Image.new("RGBA", (w, h), (250, 249, 247, 255))
+        bg.paste(card_rgba, (0, 0), mask)
+        bdraw = ImageDraw.Draw(bg)
+        bdraw.rounded_rectangle([0, 0, w - 1, h - 1], radius=12, outline=(228, 225, 220, 255), width=1)
+        return bg.convert("RGB")
+
+    def _compute_downloaded_map(self) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        try:
+            for t in self.download_mgr.tasks.values():
+                if t.status == "completed":
+                    if t.series_id:
+                        sid = str(t.series_id)
+                        counts[sid] = counts.get(sid, 0) + 1
+                    if t.series_title:
+                        st = clean_title(t.series_title)
+                        counts[st] = counts.get(st, 0) + 1
+        except Exception:
+            pass
+        return counts
 
     def _render_library_cards(self, items: List[Dict], total: int, page: int, total_pages: int, is_search: bool = False):
         self._current_library_items = items
         if is_search:
             self.lbl_lib_count.configure(text=f"检索《{self.lib_search_keyword}》· 共 {total} 部")
-            self.lbl_page_info.configure(text=f"第 {page} / {total_pages} 页")
+        elif self.lib_current_cat == "favorites":
+            self.lbl_lib_count.configure(text=f"共收藏 {total} 部")
         else:
-            if self.lib_current_cat == "favorites":
-                self.lbl_lib_count.configure(text=f"已收藏 {total} 部短剧")
-            else:
-                self.lbl_lib_count.configure(text=f"共 {total} 部短剧")
-            self.lbl_page_info.configure(text=f"第 {page} / {total_pages} 页")
+            self.lbl_lib_count.configure(text=f"共 {total} 部")
 
+        self.lbl_page_info.configure(text=f"第 {page} / {total_pages} 页")
         self.btn_lib_prev.configure(state="normal" if page > 1 else "disabled")
         self.btn_lib_next.configure(state="normal" if page < total_pages else "disabled")
+        self._rebuild_pager(page, total_pages)
+        self._rebuild_genre_buttons(items)
+        self._render_poster_grid()
 
+    def _render_poster_grid(self):
         for widget in self.lib_scroll.winfo_children():
             widget.destroy()
-
-        if not items:
-            tip_msg = f"未找到与《{self.lib_search_keyword}》相关的短剧，请尝试更换关键词搜索" if is_search else "暂未在该分类下找到短剧，请检查网络或点击切换其它分类/题材"
-            ctk.CTkLabel(
-                self.lib_scroll,
-                text=tip_msg,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=13),
-                text_color=COLOR_TEXT_MUTED
-            ).pack(pady=40)
-            return
 
         self.expanded_card_sid = None
         self._card_ep_containers.clear()
         self._card_toggle_btns.clear()
+        if not hasattr(self, "_card_fav_btns"):
+            self._card_fav_btns = {}
+        self._card_fav_btns.clear()
         self._rendered_drawer_sids.clear()
         self._card_item_data.clear()
 
-        # 根据容器当前宽度智能自适应列数（默认拉伸自动计算，以 470px 舒适大宽度为准）
-        cols = getattr(self, 'lib_columns', 2)
+        all_items = getattr(self, "_current_library_items", [])
+        if self.lib_current_genre:
+            items = [it for it in all_items if self.lib_current_genre in [str(tg).strip().lstrip("#") for tg in (it.get("tags") or [])]]
+        else:
+            items = all_items
+
+        if not items:
+            tip_msg = (
+                f"未找到与《{self.lib_search_keyword}》相关的短剧，请尝试更换关键词"
+                if self.lib_search_keyword else
+                "暂无匹配的短剧，请点击切换其它分类或点击【全部】查看"
+            )
+            ctk.CTkLabel(
+                self.lib_scroll, text=tip_msg,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+                text_color=COLOR_TEXT_MUTED
+            ).pack(pady=60)
+            return
+
+        cols = getattr(self, "lib_columns", 4)
         if hasattr(self, "pages") and "library" in self.pages:
             try:
                 cur_w = self.pages["library"].winfo_width()
                 if cur_w > 300:
-                    cols = max(1, min(4, cur_w // 470))
+                    cols = max(2, min(6, (cur_w - 16) // 212))
                     self.lib_columns = cols
             except Exception:
                 pass
 
         for c in range(cols):
             self.lib_scroll.grid_columnconfigure(c, weight=1, uniform="lib_col")
-        for c in range(cols, 6):
+        for c in range(cols, 8):
             self.lib_scroll.grid_columnconfigure(c, weight=0, uniform="")
 
-        # 保持刚刚固定下来的舒适、大气高规格海报与卡片尺寸，随拉伸自动填充适配
-        poster_w = 78
-        poster_h = 106
-        hdr_h = 120
-        max_title_len = 24
-        card_padx = 7
-        card_pady = 6
-
-        # 待异步下载封面列表（避免并发产生24个无序线程造成卡顿）
+        poster_w, poster_h = 180, 240
+        dl_map = self._compute_downloaded_map()
         pending_posters = []
 
         for i, it in enumerate(items):
             try:
                 sid = str(it["series_id"])
                 title = it.get("title", "短剧")
-                ep_val = it.get("episode_count", 0)
-                if ep_val <= 0:
-                    ep_val = 30
-                tags = it.get("tags", [])
+                clean_t = clean_title(title)
+                ep_val = it.get("episode_count", 0) or 30
+                tags = it.get("tags", []) or []
                 cover_url = it.get("cover", "")
+                dl_done = dl_map.get(sid, 0) or dl_map.get(clean_t, 0)
+                rank_num = (i + 1) if self.lib_current_cat == "hot" else 0
 
                 r = i // cols
                 c = i % cols
@@ -1777,179 +2079,126 @@ class CPMovieApp(ctk.CTk):
                 if sid not in self.selected_episodes_map or not self.selected_episodes_map[sid]:
                     self.selected_episodes_map[sid] = set(range(1, ep_val + 1))
 
-                card = ctk.CTkFrame(
-                    self.lib_scroll,
-                    fg_color=COLOR_CARD,
-                    corner_radius=10,
-                    border_width=1,
-                    border_color=COLOR_BORDER
-                )
-                card.grid(row=r, column=c, padx=card_padx, pady=card_pady, sticky="new")
+                self._card_item_data[sid] = it
 
-                hdr = ctk.CTkFrame(card, fg_color="transparent", height=hdr_h)
-                hdr.pack(fill="x", padx=12, pady=10)
-                hdr.pack_propagate(False)
+                # 透明卡片外壳：3:4 海报为主角，直接呈现在 #faf9f7 画布上 (对齐 macos-browse.png)
+                card = ctk.CTkFrame(self.lib_scroll, fg_color="transparent", corner_radius=0, width=poster_w)
+                card.grid(row=r, column=c, padx=10, pady=(4, 18), sticky="n")
 
-                img_box = ctk.CTkFrame(
-                    hdr, width=poster_w, height=poster_h,
-                    fg_color="#f3f4f6", corner_radius=6,
-                    border_width=1, border_color=COLOR_BORDER
-                )
-                img_box.pack(side="left", padx=(0, 12))
-                img_box.pack_propagate(False)
+                cache_key = f"{sid}_{poster_w}x{poster_h}_e{ep_val}_d{dl_done}_r{rank_num}"
+                initial_img = self.cover_photo_images.get(cache_key)
+                need_async = False
+
+                if initial_img is None:
+                    raw_cache = os.path.join(self.lib_cache_dir, f"{sid}_{poster_w}x{poster_h}.jpg")
+                    orig_cache = os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg")
+                    src_path = orig_cache if (os.path.exists(orig_cache) and os.path.getsize(orig_cache) > 1000) else (
+                        raw_cache if (os.path.exists(raw_cache) and os.path.getsize(raw_cache) > 1000) else ""
+                    )
+                    if src_path:
+                        try:
+                            pil_src = Image.open(src_path)
+                            surf = self._render_poster_surface(pil_src, (poster_w, poster_h), ep_val, dl_done, ep_val, rank_num)
+                            initial_img = ctk.CTkImage(light_image=surf, dark_image=surf, size=(poster_w, poster_h))
+                            self.cover_photo_images[cache_key] = initial_img
+                        except Exception:
+                            initial_img = None
+                    if initial_img is None:
+                        ph_surf = self._render_poster_surface(None, (poster_w, poster_h), ep_val, dl_done, ep_val, rank_num)
+                        initial_img = ctk.CTkImage(light_image=ph_surf, dark_image=ph_surf, size=(poster_w, poster_h))
+                        if cover_url:
+                            need_async = True
 
                 lbl_cover = ctk.CTkLabel(
-                    img_box, text="🎬",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=15),
-                    text_color=COLOR_TEXT_MUTED
+                    card, text="", image=initial_img, width=poster_w, height=poster_h,
+                    fg_color=COLOR_BG, cursor="hand2"
                 )
-                lbl_cover.place(relx=0.5, rely=0.5, anchor="center")
+                lbl_cover.pack()
+                lbl_cover.bind("<Button-1>", lambda e, s=sid, item=it: self._open_series_detail_modal(s, item))
 
-                img_loaded = False
-                cache_key = f"{sid}_{poster_w}x{poster_h}"
-                if cache_key in self.cover_photo_images:
-                    try:
-                        lbl_cover.configure(image=self.cover_photo_images[cache_key], text="")
-                        img_loaded = True
-                    except Exception:
-                        pass
-                elif cover_url:
-                    cache_file = os.path.join(self.lib_cache_dir, f"{sid}_{poster_w}x{poster_h}.jpg")
-                    if os.path.exists(cache_file) and os.path.getsize(cache_file) > 1000:
-                        try:
-                            pil_img = Image.open(cache_file).convert("RGB")
-                            ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(poster_w, poster_h))
-                            self.cover_photo_images[cache_key] = ctk_img
-                            lbl_cover.configure(image=ctk_img, text="")
-                            img_loaded = True
-                        except Exception:
-                            pass
+                if need_async:
+                    pending_posters.append((sid, cover_url, lbl_cover, (poster_w, poster_h), ep_val, dl_done, rank_num, cache_key))
 
-                if not img_loaded and cover_url:
-                    pending_posters.append((sid, cover_url, lbl_cover, (poster_w, poster_h)))
+                # 标题：2行紧凑排版，左对齐
+                disp_title = title if len(title) <= 22 else title[:21] + "…"
+                lbl_title = ctk.CTkLabel(
+                    card, text=disp_title, width=poster_w, height=36,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+                    text_color=COLOR_TEXT_MAIN, anchor="nw", justify="left",
+                    wraplength=poster_w - 2, cursor="hand2"
+                )
+                lbl_title.pack(fill="x", pady=(8, 2))
+                lbl_title.bind("<Button-1>", lambda e, s=sid, item=it: self._open_series_detail_modal(s, item))
 
-                r_btns = ctk.CTkFrame(hdr, fg_color="transparent", width=152)
-                r_btns.pack(side="right", padx=(8, 0), fill="y")
-                r_btns.pack_propagate(False)
+                # 弱化副元数据行：爱情 · 69集
+                meta_parts = [str(tg).lstrip("#") for tg in tags[:2] if tg]
+                meta_parts.append(f"{ep_val}集")
+                meta_txt = " · ".join(meta_parts)
+                ctk.CTkLabel(
+                    card, text=meta_txt, width=poster_w,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    text_color=COLOR_TEXT_SUB, anchor="w"
+                ).pack(fill="x", pady=(0, 6))
+
+                # 极简单行快捷操作条 (不抢海报风头，保留一键选集/资料/封面/收藏能力)
+                act_bar = ctk.CTkFrame(card, fg_color="transparent", width=poster_w, height=26)
+                act_bar.pack(fill="x")
+                act_bar.pack_propagate(False)
 
                 btn_toggle = ctk.CTkButton(
-                    r_btns, text=f"选集下载 ({ep_val}集) ▾",
-                    height=28,
+                    act_bar, text="选集下载", width=62, height=26, corner_radius=6,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                    fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
-                    corner_radius=6
+                    fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
+                    command=lambda s=sid, item=it: self._open_series_detail_modal(s, item)
                 )
-                btn_toggle.pack(fill="x", pady=(0, 3))
+                btn_toggle.pack(side="left", padx=(0, 4))
 
-                btn_gen_data = ctk.CTkButton(
-                    r_btns, text="✨ 生成资料",
-                    height=26,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                    fg_color="#8b5cf6", hover_color="#7c3aed", text_color="#ffffff",
-                    corner_radius=6
-                )
-                btn_gen_data.pack(fill="x", pady=(0, 3))
-                btn_gen_data.configure(command=lambda it=it: self._open_drama_in_seo_studio(it))
+                ctk.CTkButton(
+                    act_bar, text="资料", width=42, height=26, corner_radius=6,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MAIN,
+                    command=lambda item=it: self._open_drama_in_seo_studio(item)
+                ).pack(side="left", padx=(0, 4))
 
-                btn_gen_thumb = ctk.CTkButton(
-                    r_btns, text="🎨 生成封面",
-                    height=26,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                    fg_color="#0284c7", hover_color="#0369a1", text_color="#ffffff",
-                    corner_radius=6
-                )
-                btn_gen_thumb.pack(fill="x", pady=(0, 3))
-                btn_gen_thumb.configure(command=lambda it=it: self._open_drama_in_thumb_studio(it))
+                ctk.CTkButton(
+                    act_bar, text="封面", width=42, height=26, corner_radius=6,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MAIN,
+                    command=lambda item=it: self._open_drama_in_thumb_studio(item)
+                ).pack(side="left", padx=(0, 4))
 
                 is_fav = self.is_favorite(sid)
                 btn_fav = ctk.CTkButton(
-                    r_btns,
-                    text="★ 收藏" if is_fav else "☆ 收藏",
-                    height=22,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                    fg_color=COLOR_WARNING_LIGHT if is_fav else "#ffffff",
-                    hover_color="#fefce8" if is_fav else "#f9fafb",
+                    act_bar, text="★" if is_fav else "☆", width=26, height=26, corner_radius=6,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+                    fg_color=COLOR_WARNING_LIGHT if is_fav else COLOR_SIDEBAR,
+                    hover_color="#faeccf" if is_fav else COLOR_SIDEBAR_HOVER,
                     text_color=COLOR_WARNING if is_fav else COLOR_TEXT_SUB,
-                    border_width=1, border_color="#fde68a" if is_fav else COLOR_BORDER_STRONG,
-                    corner_radius=6
                 )
-                btn_fav.pack(fill="x")
-                btn_fav.configure(command=lambda it=it, b=btn_fav: self.toggle_favorite(it, b))
+                btn_fav.pack(side="left")
+                btn_fav.configure(command=lambda item=it, b=btn_fav: self.toggle_favorite(item, b))
 
-                mid_col = ctk.CTkFrame(hdr, fg_color="transparent")
-                mid_col.pack(side="left", fill="both", expand=True)
-
-                disp_title = title if len(title) <= max_title_len else title[:max_title_len - 1] + "…"
-                ctk.CTkLabel(
-                    mid_col, text=f"《{disp_title}》",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-                    text_color=COLOR_TEXT_MAIN, anchor="w"
-                ).pack(fill="x", pady=(2, 4))
-
-                r_badges = ctk.CTkFrame(mid_col, fg_color="transparent")
-                r_badges.pack(anchor="w", fill="x", pady=(0, 4))
-
-                ctk.CTkLabel(
-                    r_badges, text=f"{ep_val}集全",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    text_color=COLOR_TEXT_SUB, fg_color="#f3f4f6",
-                    corner_radius=4, padx=5, pady=2
-                ).pack(side="left", padx=(0, 4))
-
-                ctk.CTkLabel(
-                    r_badges, text="1080P",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    text_color=COLOR_SUCCESS, fg_color=COLOR_SUCCESS_LIGHT,
-                    corner_radius=4, padx=5, pady=2
-                ).pack(side="left", padx=(0, 4))
-
-                tag_txt = f"#{tags[0]}" if tags else "#热播"
-                ctk.CTkLabel(
-                    r_badges, text=tag_txt,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    text_color=COLOR_TEXT_MUTED, fg_color="#f3f4f6",
-                    corner_radius=4, padx=5, pady=2
-                ).pack(side="left")
-
-                ctk.CTkLabel(
-                    mid_col, text=f"ID: {sid}",
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=10),
-                    text_color=COLOR_TEXT_LIGHT, anchor="w"
-                ).pack(fill="x")
-
-                self._card_item_data[sid] = it
-
-                drawer = ctk.CTkFrame(
-                    card,
-                    fg_color="#f9fafb",
-                    corner_radius=8,
-                    border_width=1,
-                    border_color=COLOR_BORDER
-                )
-
-                self._card_ep_containers[sid] = drawer
+                # 兼容性缓存映射
                 self._card_toggle_btns[sid] = btn_toggle
+                self._card_fav_btns[sid] = btn_fav
 
-                btn_toggle.configure(
-                    command=lambda dr=drawer, bt=btn_toggle, s=sid, ev=ep_val: self._toggle_compact_drawer(dr, bt, s, ev)
-                )
             except Exception as card_err:
-                print(f"[Library] 渲染卡片异常: {card_err}")
+                print(f"[Library] 渲染海报卡异常: {card_err}")
 
-        # 多线程高并发高速下载并渲染封面，秒级显示，杜绝等待
         if pending_posters:
             def _batch_load_posters(items_to_load=pending_posters):
                 import concurrent.futures
-                def _load_single(item):
-                    sid_item, c_url, lbl, p_size = item
+                def _load_single(item_tuple):
+                    sid_item, c_url, lbl, p_size, ep_c, dl_c, rk, c_key = item_tuple
                     try:
                         pil_img = load_or_cache_cover_image(sid_item, c_url, self.lib_cache_dir, p_size)
                         if pil_img:
-                            def _apply(s=sid_item, p=pil_img, l=lbl, sz=p_size):
+                            surf = self._render_poster_surface(pil_img, p_size, ep_c, dl_c, ep_c, rk)
+                            def _apply(k=c_key, s_img=surf, l=lbl, sz=p_size):
                                 try:
                                     if l.winfo_exists():
-                                        c_img = ctk.CTkImage(light_image=p, dark_image=p, size=sz)
-                                        self.cover_photo_images[f"{s}_{sz[0]}x{sz[1]}"] = c_img
+                                        c_img = ctk.CTkImage(light_image=s_img, dark_image=s_img, size=sz)
+                                        self.cover_photo_images[k] = c_img
                                         l.configure(image=c_img, text="")
                                 except Exception:
                                     pass
@@ -1958,237 +2207,330 @@ class CPMovieApp(ctk.CTk):
                         pass
                 with concurrent.futures.ThreadPoolExecutor(max_workers=12) as executor:
                     list(executor.map(_load_single, items_to_load))
-            import threading
             threading.Thread(target=_batch_load_posters, daemon=True).start()
 
-    def _toggle_compact_drawer(self, drawer: ctk.CTkFrame, btn_toggle: ctk.CTkButton, sid: str, ep_val: int = 30):
-        """展开或收起选集抽屉面板 (单开互斥，按需懒加载渲染)"""
-        default_txt = f"📥 选集下载 ({ep_val}集) ▾" if getattr(self, 'lib_columns', 2) == 2 else f"📥 选集 ({ep_val}集) ▾"
-        if drawer.winfo_ismapped():
-            drawer.pack_forget()
-            btn_toggle.configure(text=default_txt, fg_color=COLOR_ACCENT, text_color="#ffffff")
-            if self.expanded_card_sid == sid:
-                self.expanded_card_sid = None
-            return
+    def _toggle_compact_drawer(self, drawer=None, btn_toggle=None, sid: str = "", ep_val: int = 30):
+        """兼容入口：直接弹出 macOS 剧集详情与选集下载弹窗 (.browse-drawer)"""
+        if sid and sid in self._card_item_data:
+            self._open_series_detail_modal(sid, self._card_item_data[sid])
 
-        if self.expanded_card_sid and self.expanded_card_sid != sid:
-            old_sid = self.expanded_card_sid
-            if old_sid in self._card_ep_containers and old_sid in self._card_toggle_btns:
-                try:
-                    self._card_ep_containers[old_sid].pack_forget()
-                    old_ep = self._card_item_data.get(old_sid, {}).get("episode_count", 30)
-                    old_default = f"📥 选集下载 ({old_ep}集) ▾" if getattr(self, 'lib_columns', 2) == 2 else f"📥 选集 ({old_ep}集) ▾"
-                    self._card_toggle_btns[old_sid].configure(text=old_default, fg_color=COLOR_ACCENT, text_color="#ffffff")
-                except Exception:
-                    pass
+    def _open_series_detail_modal(self, sid: str, it: Dict):
+        """弹出 Browse.jsx 风格的居中剧集详情抽屉弹窗 (封面 + 区间预设 + 分集芯片网格 + 下载/资料/封面)"""
+        if hasattr(self, "_detail_modal") and self._detail_modal is not None:
+            try:
+                if self._detail_modal.winfo_exists():
+                    self._detail_modal.destroy()
+            except Exception:
+                pass
 
-        # 懒加载：如果尚未初始化抽屉内容，则进行渲染
-        if sid not in self._rendered_drawer_sids and sid in self._card_item_data:
-            self._populate_drawer_content(drawer, sid, self._card_item_data[sid])
-
-        self.expanded_card_sid = sid
-        drawer.pack(fill="x", padx=10, pady=(0, 8))
-        btn_toggle.configure(text="收起选集 ▴", fg_color="#e2e8f0", text_color=COLOR_TEXT_MAIN)
-
-    def _populate_drawer_content(self, drawer: ctk.CTkFrame, sid: str, it: Dict):
         title = it.get("title", "短剧")
-        ep_val = it.get("episode_count", 0)
-        if ep_val <= 0:
-            ep_val = 30
+        ep_val = int(it.get("episode_count", 0) or 30)
         cover_url = it.get("cover", "")
-        tile_cols = 10 if getattr(self, 'lib_columns', 2) == 2 else 8
+        if sid in self.series_detail_cache:
+            cached = self.series_detail_cache[sid]
+            if cached.get("total", 0) > 0:
+                ep_val = int(cached["total"])
+            if cached.get("title"):
+                title = cached["title"]
+            if cached.get("cover"):
+                cover_url = cached["cover"]
+
         if sid not in self.selected_episodes_map or not self.selected_episodes_map[sid]:
             self.selected_episodes_map[sid] = set(range(1, ep_val + 1))
 
-        d_r1 = ctk.CTkFrame(drawer, fg_color="transparent")
-        d_r1.pack(fill="x", padx=10, pady=(8, 4))
+        modal = ctk.CTkToplevel(self)
+        self._detail_modal = modal
+        modal.title(f"《{title}》 - 剧集详情")
+        modal.geometry("690x600")
+        modal.resizable(False, False)
+        modal.configure(fg_color=COLOR_CARD)
+        modal.transient(self)
+        try:
+            modal.grab_set()
+        except Exception:
+            pass
+        modal.bind("<Escape>", lambda e: modal.destroy())
 
-        tools = ctk.CTkFrame(d_r1, fg_color="transparent")
-        tools.pack(side="left")
+        # 居中定位到主窗口正中
+        self.update_idletasks()
+        mx = self.winfo_x() + max(20, (self.winfo_width() - 690) // 2)
+        my = self.winfo_y() + max(20, (self.winfo_height() - 600) // 2)
+        modal.geometry(f"690x600+{mx}+{my}")
+
+        # 1. Modal Head (.browse-drawer-head)
+        head = ctk.CTkFrame(modal, fg_color="transparent")
+        head.pack(fill="x", padx=24, pady=(18, 12))
+
+        lbl_modal_title = ctk.CTkLabel(
+            head, text=f"《{title}》",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=17, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        )
+        lbl_modal_title.pack(side="left", fill="x", expand=True)
+
+        ctk.CTkButton(
+            head, text="✕", width=32, height=32, corner_radius=7,
+            fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14),
+            command=modal.destroy
+        ).pack(side="right")
+
+        ctk.CTkFrame(modal, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+
+        # 2. Modal Body Top (.browse-drawer-info)
+        body_top = ctk.CTkFrame(modal, fg_color="transparent")
+        body_top.pack(fill="x", padx=24, pady=(16, 12))
+
+        cov_w, cov_h = 96, 128
+        orig_cache = os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg")
+        raw_cache = os.path.join(self.lib_cache_dir, f"{sid}_180x240.jpg")
+        cov_pil = None
+        for cp in [orig_cache, raw_cache]:
+            if os.path.exists(cp) and os.path.getsize(cp) > 1000:
+                try:
+                    cov_pil = Image.open(cp)
+                    break
+                except Exception:
+                    pass
+        cov_surf = self._render_poster_surface(cov_pil, (cov_w, cov_h), ep_val=0, dl_done=0)
+        cov_ctk = ctk.CTkImage(light_image=cov_surf, dark_image=cov_surf, size=(cov_w, cov_h))
+        modal._cover_ref = cov_ctk
+        ctk.CTkLabel(body_top, text="", image=cov_ctk, width=cov_w, height=cov_h, fg_color=COLOR_CARD).pack(side="left", padx=(0, 18))
+
+        meta_col = ctk.CTkFrame(body_top, fg_color="transparent")
+        meta_col.pack(side="left", fill="both", expand=True)
+
+        dl_cnt = self._compute_downloaded_map().get(sid, 0)
+        lbl_meta_count = ctk.CTkLabel(
+            meta_col,
+            text=f"红果短剧 · 共 {ep_val} 集 · 已下载 {dl_cnt} 集",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        )
+        lbl_meta_count.pack(anchor="w")
 
         lbl_summary = ctk.CTkLabel(
-            d_r1, text="",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
+            meta_col, text="",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_SUB, anchor="w"
         )
-        lbl_summary.pack(side="right")
+        lbl_summary.pack(anchor="w", pady=(4, 10))
 
-        grid_scroll = ctk.CTkScrollableFrame(
-            drawer, height=150,
-            fg_color="#ffffff", corner_radius=6,
+        # 区间输入框行 (.browse-range-row)
+        range_row = ctk.CTkFrame(meta_col, fg_color="transparent")
+        range_row.pack(fill="x", pady=(0, 8))
+
+        entry_range = ctk.CTkEntry(
+            range_row, height=34, corner_radius=7,
+            fg_color=COLOR_CARD, border_width=1, border_color=COLOR_BORDER_STRONG,
+            placeholder_text="区间，如 1-50 或 1,3,5",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+        )
+        entry_range.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        btn_apply_range = ctk.CTkButton(
+            range_row, text="应用", width=64, height=34, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER
         )
-        grid_scroll.pack(fill="x", padx=10, pady=(2, 6))
+        btn_apply_range.pack(side="left")
 
+        # 预设快选芯片 (.preset-row)
+        tools = ctk.CTkFrame(meta_col, fg_color="transparent")
+        tools.pack(fill="x")
+
+        # 3. 分集芯片网格 (.browse-eps)
+        eps_wrap = ctk.CTkFrame(modal, fg_color=COLOR_BG, corner_radius=10, border_width=1, border_color=COLOR_BORDER_MUTED)
+        eps_wrap.pack(fill="both", expand=True, padx=24, pady=(0, 14))
+
+        grid_scroll = ctk.CTkScrollableFrame(eps_wrap, fg_color="transparent", corner_radius=0)
+        grid_scroll.pack(fill="both", expand=True, padx=6, pady=6)
+
+        tile_cols = 9
         for c_i in range(tile_cols):
             grid_scroll.grid_columnconfigure(c_i, weight=1)
 
         tile_buttons: Dict[int, ctk.CTkButton] = {}
+        state_ref = {"ep_val": ep_val}
 
-        d_r3 = ctk.CTkFrame(drawer, fg_color="transparent")
-        d_r3.pack(fill="x", padx=10, pady=(4, 8))
+        # 4. Modal Footer (.browse-drawer-foot)
+        ctk.CTkFrame(modal, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+        foot = ctk.CTkFrame(modal, fg_color="transparent")
+        foot.pack(fill="x", padx=24, pady=16)
 
-        range_box = ctk.CTkFrame(d_r3, fg_color="transparent")
-        range_box.pack(side="left")
+        foot_left = ctk.CTkFrame(foot, fg_color="transparent")
+        foot_left.pack(side="left")
 
-        ctk.CTkLabel(
-            range_box, text="区间:",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED
-        ).pack(side="left", padx=(0, 4))
+        ctk.CTkButton(
+            foot_left, text="✨ 生成文案资料", height=35, width=116, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=lambda item=it: [modal.destroy(), self._open_drama_in_seo_studio(item)]
+        ).pack(side="left", padx=(0, 6))
 
-        entry_range = ctk.CTkEntry(
-            range_box, width=70, height=30,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            placeholder_text="1-30"
+        ctk.CTkButton(
+            foot_left, text="🎨 制作封面", height=35, width=98, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=lambda item=it: [modal.destroy(), self._open_drama_in_thumb_studio(item)]
+        ).pack(side="left", padx=(0, 6))
+
+        is_fav = self.is_favorite(sid)
+        btn_modal_fav = ctk.CTkButton(
+            foot_left, text="★ 已收藏" if is_fav else "☆ 收藏", height=35, width=78, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_WARNING_LIGHT if is_fav else COLOR_CARD,
+            hover_color="#faeccf" if is_fav else COLOR_SIDEBAR,
+            text_color=COLOR_WARNING if is_fav else COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
         )
-        entry_range.pack(side="left", padx=(0, 4))
-
-        btn_apply_range = ctk.CTkButton(
-            range_box, text="应用", width=46, height=30,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG
-        )
-        btn_apply_range.pack(side="left")
+        btn_modal_fav.pack(side="left")
+        btn_modal_fav.configure(command=lambda item=it, b=btn_modal_fav: self.toggle_favorite(item, b))
 
         btn_submit = ctk.CTkButton(
-            d_r3, text="", height=34,
+            foot, text=f"↓ 下载选中 ({len(self.selected_episodes_map[sid])}集)",
+            height=36, width=155, corner_radius=8,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, corner_radius=6
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff"
         )
         btn_submit.pack(side="right")
 
-        def _update_ui(sid=sid, total_ep=ep_val, lbl_s=lbl_summary, btn_sub=btn_submit, ent_r=entry_range, update_entry=True):
+        def _update_modal_ui(update_entry=True):
+            total_ep = state_ref["ep_val"]
             selected = self.selected_episodes_map[sid]
-            count = len(selected)
-
-            if count == 0:
-                lbl_s.configure(text=f"未选 (全剧 {total_ep} 集)", text_color=COLOR_DANGER)
-                btn_sub.configure(state="disabled", text="请勾选分集", fg_color="#9ca3af")
-            elif count == total_ep:
-                lbl_s.configure(text=f"已选全集 ({total_ep} 集)", text_color=COLOR_SUCCESS)
-                btn_sub.configure(state="normal", text=f"📥 立即下载全集 ({total_ep}集)", fg_color=COLOR_SUCCESS)
+            cnt = len(selected)
+            if cnt == 0:
+                lbl_summary.configure(text=f"当前选中 0 集（请勾选需下载的分集）", text_color=COLOR_DANGER)
+                btn_submit.configure(state="disabled", text="请勾选分集")
             else:
-                lbl_s.configure(text=f"已选 {count} / {total_ep} 集", text_color=COLOR_ACCENT)
-                btn_sub.configure(state="normal", text=f"📥 立即下载所选 ({count}集)", fg_color=COLOR_SUCCESS)
-
+                lbl_summary.configure(text=f"已选中 {cnt} / {total_ep} 集待下载", text_color=COLOR_SUCCESS if cnt == total_ep else COLOR_ACCENT_TEXT)
+                btn_submit.configure(state="normal", text=f"↓ 下载选中 ({cnt}集)")
             if update_entry:
-                ent_r.delete(0, "end")
-                ent_r.insert(0, format_episode_selection_str(selected))
+                entry_range.delete(0, "end")
+                entry_range.insert(0, format_episode_selection_str(selected))
 
-        def _on_tile_click(ep_num: int, sid=sid, tiles=tile_buttons, cb=_update_ui):
-            selected = self.selected_episodes_map[sid]
-            if ep_num in selected:
-                selected.remove(ep_num)
-                tiles[ep_num].configure(fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, hover_color="#f9fafb", border_width=1, border_color=COLOR_BORDER)
+        def _style_tile(ep_num: int, picked: bool):
+            btn = tile_buttons.get(ep_num)
+            if not btn or not btn.winfo_exists():
+                return
+            if picked:
+                btn.configure(
+                    fg_color=COLOR_ACCENT_LIGHT, hover_color="#f5d7d4",
+                    text_color=COLOR_ACCENT_TEXT, border_width=1, border_color=COLOR_ACCENT
+                )
             else:
-                selected.add(ep_num)
-                tiles[ep_num].configure(fg_color=COLOR_ACCENT, text_color="#ffffff", hover_color=COLOR_ACCENT_HOVER, border_width=0)
-            cb(update_entry=True)
+                btn.configure(
+                    fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR,
+                    text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER
+                )
 
-        def _apply_set(new_set: Set[int], sid=sid, tiles=tile_buttons, cb=_update_ui):
+        def _on_tile_click(ep_num: int):
+            sel = self.selected_episodes_map[sid]
+            if ep_num in sel:
+                sel.remove(ep_num)
+                _style_tile(ep_num, False)
+            else:
+                sel.add(ep_num)
+                _style_tile(ep_num, True)
+            _update_modal_ui(update_entry=True)
+
+        def _apply_set(new_set: Set[int]):
             self.selected_episodes_map[sid] = new_set
-            for ep_num, btn in tiles.items():
-                if ep_num in new_set:
-                    btn.configure(fg_color=COLOR_ACCENT, text_color="#ffffff", hover_color=COLOR_ACCENT_HOVER, border_width=0)
-                else:
-                    btn.configure(fg_color="#ffffff", text_color=COLOR_TEXT_MAIN, hover_color="#f9fafb", border_width=1, border_color=COLOR_BORDER)
-            cb(update_entry=True)
+            for ep_num in tile_buttons:
+                _style_tile(ep_num, ep_num in new_set)
+            _update_modal_ui(update_entry=True)
 
-        ctk.CTkButton(
-            tools, text="全选", width=50, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=lambda ep=ep_val, ap=_apply_set: ap(set(range(1, ep + 1)))
-        ).pack(side="left", padx=2)
+        def _render_ep_tiles(total_ep: int):
+            for w in grid_scroll.winfo_children():
+                w.destroy()
+            tile_buttons.clear()
+            cur_sel = self.selected_episodes_map[sid]
+            for i_ep in range(total_ep):
+                ep_num = i_ep + 1
+                is_picked = ep_num in cur_sel
+                b = ctk.CTkButton(
+                    grid_scroll, text=f"{ep_num:02d}", width=58, height=34, corner_radius=7,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_picked else "normal"),
+                    fg_color=COLOR_ACCENT_LIGHT if is_picked else COLOR_CARD,
+                    hover_color="#f5d7d4" if is_picked else COLOR_SIDEBAR,
+                    text_color=COLOR_ACCENT_TEXT if is_picked else COLOR_TEXT_SUB,
+                    border_width=1,
+                    border_color=COLOR_ACCENT if is_picked else COLOR_BORDER,
+                    command=lambda e=ep_num: _on_tile_click(e)
+                )
+                b.grid(row=i_ep // tile_cols, column=i_ep % tile_cols, padx=3, pady=3, sticky="nsew")
+                tile_buttons[ep_num] = b
 
-        ctk.CTkButton(
-            tools, text="1-30集", width=58, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=lambda ep=ep_val, ap=_apply_set: ap(set(range(1, min(30, ep) + 1)))
-        ).pack(side="left", padx=2)
-
-        if ep_val > 30:
+        chip_defs = [
+            ("前10集", lambda: _apply_set(set(range(1, min(10, state_ref["ep_val"]) + 1)))),
+            ("前30集", lambda: _apply_set(set(range(1, min(30, state_ref["ep_val"]) + 1)))),
+            ("后30集", lambda: _apply_set(set(range(max(1, state_ref["ep_val"] - 29), state_ref["ep_val"] + 1)))),
+            ("全选",   lambda: _apply_set(set(range(1, state_ref["ep_val"] + 1)))),
+            ("反选",   lambda: _apply_set(set(range(1, state_ref["ep_val"] + 1)) - self.selected_episodes_map[sid])),
+            ("清空",   lambda: _apply_set(set())),
+        ]
+        for label_c, cmd_c in chip_defs:
             ctk.CTkButton(
-                tools, text=f"31-{min(60, ep_val)}集", width=62, height=28,
+                tools, text=label_c, width=10, height=28, corner_radius=6,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER_STRONG,
-                command=lambda ep=ep_val, ap=_apply_set: ap(set(range(31, min(60, ep) + 1)))
-            ).pack(side="left", padx=2)
+                fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB,
+                command=cmd_c
+            ).pack(side="left", padx=(0, 5))
 
-        ctk.CTkButton(
-            tools, text="反选", width=44, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=lambda ep=ep_val, ap=_apply_set, s=sid: ap(set(range(1, ep + 1)) - self.selected_episodes_map[s])
-        ).pack(side="left", padx=2)
-
-        ctk.CTkButton(
-            tools, text="清空", width=44, height=28,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#f3f4f6", hover_color="#e5e7eb", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER,
-            command=lambda ap=_apply_set: ap(set())
-        ).pack(side="left", padx=2)
-
-        def _on_apply_range(ent=entry_range, ep=ep_val, ap=_apply_set):
-            text = ent.get()
-            parsed = parse_episode_selection_str(text, ep)
-            ap(parsed)
+        def _on_apply_range():
+            parsed = parse_episode_selection_str(entry_range.get(), state_ref["ep_val"])
+            _apply_set(parsed)
 
         btn_apply_range.configure(command=_on_apply_range)
         entry_range.bind("<Return>", lambda e: _on_apply_range())
 
-        cur_selected = self.selected_episodes_map[sid]
-        for i_ep in range(ep_val):
-            ep_num = i_ep + 1
-            is_sel = ep_num in cur_selected
-            bg_col = COLOR_ACCENT if is_sel else "#ffffff"
-            tx_col = "#ffffff" if is_sel else COLOR_TEXT_MAIN
-            hov_col = COLOR_ACCENT_HOVER if is_sel else "#f9fafb"
-            btn_txt = f"{ep_num:02d}"
-
-            btn_tile = ctk.CTkButton(
-                grid_scroll,
-                text=btn_txt,
-                width=48, height=32,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                fg_color=bg_col,
-                text_color=tx_col,
-                hover_color=hov_col,
-                corner_radius=6,
-                border_width=0 if is_sel else 1,
-                border_color=COLOR_BORDER,
-                command=lambda e=ep_num: _on_tile_click(e)
-            )
-            tile_r = i_ep // tile_cols
-            tile_c = i_ep % tile_cols
-            btn_tile.grid(row=tile_r, column=tile_c, padx=2, pady=2, sticky="nsew")
-            tile_buttons[ep_num] = btn_tile
-
         btn_submit.configure(
-            command=lambda s=sid, t=title, c=cover_url:
-                self._download_episodes_from_card(s, t, c, self.selected_episodes_map[s], btn_submit)
+            command=lambda: [
+                self._download_episodes_from_card(sid, title, cover_url, set(self.selected_episodes_map[sid]), btn_submit),
+                modal.after(300, modal.destroy)
+            ]
         )
 
-        _update_ui(update_entry=True)
-        self._rendered_drawer_sids.add(sid)
+        _render_ep_tiles(ep_val)
+        _update_modal_ui(update_entry=True)
+
+        # 后台校准真实总集数 (若此前未缓存详情)
+        if sid not in self.series_detail_cache:
+            def _bg_resolve():
+                d = fetch_series_detail(sid)
+                if d and d.get("vids"):
+                    self.series_detail_cache[sid] = d
+                    real_total = len(d["vids"])
+                    real_title = d.get("title") or title
+                    def _refresh_modal():
+                        if not modal.winfo_exists():
+                            return
+                        lbl_meta_count.configure(text=f"红果短剧 · 共 {real_total} 集 · 已下载 {dl_cnt} 集")
+                        if real_title != title:
+                            lbl_modal_title.configure(text=f"《{real_title}》")
+                        if real_total != state_ref["ep_val"]:
+                            state_ref["ep_val"] = real_total
+                            self.selected_episodes_map[sid] = set(range(1, real_total + 1))
+                            _render_ep_tiles(real_total)
+                            _update_modal_ui(update_entry=True)
+                    self.safe_after(_refresh_modal)
+            threading.Thread(target=_bg_resolve, daemon=True).start()
 
     def _download_episodes_from_card(self, sid: str, title: str, cover_url: str, selected_set: Set[int], btn_widget: Optional[ctk.CTkButton] = None):
-        """直接从卡片内执行所选分集或全集下载，提供即时视觉反馈与全量容错"""
+        """直接从片库或详情抽屉执行所选分集下载，提供即时反馈"""
         sel_list = sorted(selected_set)
         if not sel_list:
-            self.show_toast("⚠️ 请选择分集后再下载", color="#ef4444")
+            self.show_toast("⚠️ 请选择分集后再下载", color=COLOR_DANGER)
             return
 
         if btn_widget and btn_widget.winfo_exists():
-            btn_widget.configure(text="⏳ 加入中...", fg_color="#0284c7")
+            try:
+                btn_widget.configure(text="⏳ 加入中...", fg_color=COLOR_ACCENT_HOVER)
+            except Exception:
+                pass
 
         def _worker():
             try:
@@ -2204,8 +2546,11 @@ class CPMovieApp(ctk.CTk):
                 if not vids:
                     def _fail_empty():
                         if btn_widget and btn_widget.winfo_exists():
-                            btn_widget.configure(text="⚠️ 解析失败", fg_color="#ef4444")
-                        self.show_toast(f"⚠️ 未能解析到《{clean_t}》的分集数据，请稍后重试", color="#ef4444")
+                            try:
+                                btn_widget.configure(text="⚠️ 解析失败", fg_color=COLOR_DANGER)
+                            except Exception:
+                                pass
+                        self.show_toast(f"⚠️ 未能解析到《{clean_t}》的分集数据，请稍后重试", color=COLOR_DANGER)
                     self.safe_after(_fail_empty)
                     return
 
@@ -2224,17 +2569,13 @@ class CPMovieApp(ctk.CTk):
                 self.set_current_active_drama(sid, clean_t, count_added, save_dir, cover_url)
 
                 def _on_done():
-                    if btn_widget and btn_widget.winfo_exists():
-                        btn_widget.configure(text=f"✅ 已加入 ({count_added}集)", fg_color="#047857")
                     self.show_toast(f"✅ 《{clean_t}》已加入 {count_added} 集至下载管理")
 
                 self.safe_after(_on_done)
             except Exception as ex:
                 print(f"[DownloadCard] 加入下载异常: {ex}")
                 def _fail_err(err_msg=str(ex)):
-                    if btn_widget and btn_widget.winfo_exists():
-                        btn_widget.configure(text="⚠️ 添加失败", fg_color="#ef4444")
-                    self.show_toast(f"⚠️ 添加下载失败: {err_msg}", color="#ef4444")
+                    self.show_toast(f"⚠️ 添加下载失败: {err_msg}", color=COLOR_DANGER)
                 self.safe_after(_fail_err)
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -2262,16 +2603,14 @@ class CPMovieApp(ctk.CTk):
                     "tags": ["精准解析", "官方正片"]
                 }
                 def _show_parsed():
-                    for w in self.lib_scroll.winfo_children():
-                        w.destroy()
                     self._render_library_cards([item], total=1, page=1, total_pages=1, is_search=False)
-                    if sid in self._card_ep_containers and sid in self._card_toggle_btns:
-                        self._toggle_compact_drawer(self._card_ep_containers[sid], self._card_toggle_btns[sid], sid)
+                    self._open_series_detail_modal(sid, item)
                 self.safe_after(_show_parsed)
             threading.Thread(target=_fetch_direct, daemon=True).start()
             return
 
         self.lib_search_keyword = text
+        self.lib_current_genre = ""
         self.lib_current_page = 1
         self._load_library_page()
 
@@ -2283,87 +2622,194 @@ class CPMovieApp(ctk.CTk):
             "episode_count": 0,
             "tags": ["官方正片"]
         }
-        for w in self.lib_scroll.winfo_children():
-            w.destroy()
         self._render_library_cards([item], total=1, page=1, total_pages=1, is_search=False)
-        if series_id in self._card_ep_containers and series_id in self._card_toggle_btns:
-            self._toggle_compact_drawer(self._card_ep_containers[series_id], self._card_toggle_btns[series_id], series_id)
+        self._open_series_detail_modal(series_id, item)
 
     # =========================================================================
-    # 模块 2: 任务下载管理 (全功能调度中心：仪表盘、速度、分任务行、批量控制)
+    # 模块 2: 任务下载管理 (DownloadManager 架构：状态计数头部 + 单行分隔工具条 + 并发队列状态条 + 紧凑行列表)
     # =========================================================================
     def _init_page_download(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["download"] = page
 
-        # 1. 顶部紧凑数据条 (单行展示，右侧集成一键出海长片)
-        self.dash_frame = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        self.dash_frame.pack(fill="x", pady=(0, 8))
+        # 1. 页面大标题头部 (.dm-header)
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 14))
 
-        dash_inner = ctk.CTkFrame(self.dash_frame, fg_color="transparent")
-        dash_inner.pack(fill="x", padx=16, pady=8)
+        hdr_left = ctk.CTkFrame(header, fg_color="transparent")
+        hdr_left.pack(side="left", anchor="w")
 
-        self.dash_card_total = self._create_metric_pill(dash_inner, "总任务", "0", COLOR_ACCENT)
-        self.dash_card_active = self._create_metric_pill(dash_inner, "下载中", "0", COLOR_SUCCESS)
-        self.dash_card_speed = self._create_metric_pill(dash_inner, "网速", "0 KB/s", COLOR_WARNING)
-        self.dash_card_comp = self._create_metric_pill(dash_inner, "已完成", "0", "#6366f1")
-        self.dash_card_fail = self._create_metric_pill(dash_inner, "失败", "0", COLOR_DANGER)
+        ctk.CTkLabel(
+            hdr_left, text="下载管理",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=24, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w")
 
-        btn_send_merge = ctk.CTkButton(
-            dash_inner, text="🎬 拼接已完成分集出海长片", height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color="#4f46e5", hover_color="#4338ca", text_color="#ffffff",
+        ctk.CTkLabel(
+            hdr_left, text="管理后台并发下载队列与断点续传，支持按剧折叠或一键拼接出海长片。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_SUB, anchor="w"
+        ).pack(anchor="w", pady=(3, 0))
+
+        # 右侧简洁状态胶囊 (.dm-stats) + 一键拼接入口
+        stats_bar = ctk.CTkFrame(header, fg_color="transparent")
+        stats_bar.pack(side="right", anchor="s")
+
+        self.dash_card_total = self._create_metric_pill(stats_bar, "总任务", "0", COLOR_TEXT_MAIN, COLOR_CARD_INNER)
+        self.dash_card_active = self._create_metric_pill(stats_bar, "下载中", "0", COLOR_ACCENT_TEXT, COLOR_ACCENT_LIGHT)
+        self.dash_card_speed = self._create_metric_pill(stats_bar, "速度", "0 KB/s", COLOR_WARNING, COLOR_WARNING_LIGHT)
+        self.dash_card_comp = self._create_metric_pill(stats_bar, "已完成", "0", COLOR_SUCCESS, COLOR_SUCCESS_LIGHT)
+        self.dash_card_fail = self._create_metric_pill(stats_bar, "失败", "0", COLOR_DANGER, COLOR_DANGER_LIGHT)
+
+        ctk.CTkButton(
+            stats_bar, text="🎬 拼接已完成", height=30, width=106, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
             command=self._on_send_completed_to_merger
-        )
-        btn_send_merge.pack(side="right")
+        ).pack(side="left", padx=(8, 0))
 
-        # 2. 单行整洁控制工具栏 (左侧分类筛选，右侧批量操作)
-        self.toolbar = ctk.CTkFrame(page, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        self.toolbar.pack(fill="x", pady=(0, 8))
+        # 2. 统一工具条 (.dm-toolbar + 底部 1px 分割线)
+        toolbar_wrap = ctk.CTkFrame(page, fg_color="transparent")
+        toolbar_wrap.pack(fill="x", pady=(0, 12))
 
-        tb_inner = ctk.CTkFrame(self.toolbar, fg_color="transparent")
-        tb_inner.pack(fill="x", padx=14, pady=8)
+        tb_row = ctk.CTkFrame(toolbar_wrap, fg_color="transparent")
+        tb_row.pack(fill="x", pady=(0, 12))
 
+        ctk.CTkButton(
+            tb_row, text="▶ 全部开始", width=86, height=33, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            command=self.download_mgr.start_all
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            tb_row, text="⏸ 全部暂停", width=82, height=33, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self.download_mgr.pause_all
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            tb_row, text="🔄 重试失败", width=82, height=33, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self.download_mgr.retry_failed
+        ).pack(side="left", padx=(0, 14))
+
+        # 状态筛选芯片组
         self.filter_buttons = {}
         filters = [("all", "全部"), ("downloading", "下载中"), ("waiting", "等待中"), ("completed", "已完成"), ("failed", "失败")]
         for f_key, f_name in filters:
+            is_act = (f_key == "all")
             btn = ctk.CTkButton(
-                tb_inner, text=f_name, width=64, height=30,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                fg_color="#f3f4f6", hover_color="#e5e7eb", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER,
+                tb_row, text=f_name, width=54, height=30, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal"),
+                fg_color=COLOR_ACCENT_LIGHT if is_act else "transparent",
+                hover_color=COLOR_ACCENT_LIGHT if is_act else COLOR_SIDEBAR,
+                text_color=COLOR_ACCENT_TEXT if is_act else COLOR_TEXT_SUB,
+                border_width=0,
                 command=lambda k=f_key: self._set_task_filter(k)
             )
             btn.pack(side="left", padx=2)
             self.filter_buttons[f_key] = btn
-        self.filter_buttons["all"].configure(fg_color=COLOR_ACCENT, text_color="#ffffff")
+
+        # 右侧清理与并发控制
+        ctk.CTkButton(
+            tb_row, text="🗑️ 清空", width=62, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_DANGER_LIGHT, text_color=COLOR_DANGER,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_clear_all_tasks
+        ).pack(side="right", padx=(6, 0))
+
+        ctk.CTkButton(
+            tb_row, text="🧹 清理已完成", width=92, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_clear_completed_tasks
+        ).pack(side="right", padx=(6, 0))
 
         self.combo_dl_conc = ctk.CTkOptionMenu(
-            tb_inner,
+            tb_row,
             values=["1 线程", "2 线程", "3 线程 (推荐)", "5 线程", "8 线程"],
-            width=110, height=30,
+            width=112, height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             command=self._on_change_dl_concurrency
         )
         self.combo_dl_conc.set("3 线程 (推荐)")
-        self.combo_dl_conc.pack(side="right", padx=(4, 0))
+        self.combo_dl_conc.pack(side="right", padx=(6, 0))
 
-        ctk.CTkButton(tb_inner, text="🗑️ 清空", width=60, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#fee2e2", text_color=COLOR_DANGER, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_clear_all_tasks).pack(side="right", padx=2)
-        ctk.CTkButton(tb_inner, text="🧹 清除完成", width=75, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MUTED, border_width=1, border_color=COLOR_BORDER_STRONG, command=self._on_clear_completed_tasks).pack(side="right", padx=2)
-        ctk.CTkButton(tb_inner, text="🔄 重试", width=60, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self.download_mgr.retry_failed).pack(side="right", padx=2)
-        ctk.CTkButton(tb_inner, text="⏸ 暂停", width=60, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11), fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER_STRONG, command=self.download_mgr.pause_all).pack(side="right", padx=2)
-        ctk.CTkButton(tb_inner, text="▶ 开始", width=60, height=30, font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff", command=self.download_mgr.start_all).pack(side="right", padx=2)
+        ctk.CTkFrame(toolbar_wrap, height=1, fg_color=COLOR_BORDER).pack(fill="x")
 
-        self.btn_toggle_dash = ctk.CTkButton(tb_inner, text="", width=0, height=0)
-        self.btn_hongguo_auth_dl = ctk.CTkButton(tb_inner, text="", width=0, height=0)
+        # 3. 并发调度状态条 (.dm-queue-bar)
+        self.dash_frame = ctk.CTkFrame(page, fg_color=COLOR_CARD_INNER, corner_radius=9, border_width=1, border_color=COLOR_BORDER)
+        self.dash_frame.pack(fill="x", pady=(0, 12))
+
+        q_inner = ctk.CTkFrame(self.dash_frame, fg_color="transparent")
+        q_inner.pack(fill="x", padx=14, pady=8)
+
+        ctk.CTkLabel(
+            q_inner, text="●",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_ACCENT
+        ).pack(side="left", padx=(0, 6))
+
+        self.lbl_dl_current_drama = ctk.CTkLabel(
+            q_inner, text="📺 当前选定短剧: 暂未选定",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        )
+        self.lbl_dl_current_drama.pack(side="left", padx=(0, 12))
+
+        self.combo_dl_drama = ctk.CTkOptionMenu(
+            q_inner, values=["全部短剧任务"], width=185, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, button_color=COLOR_BORDER, button_hover_color=COLOR_BORDER_STRONG,
+            text_color=COLOR_TEXT_MAIN,
+            command=self._on_select_dl_drama
+        )
+        self.combo_dl_drama.set("全部短剧任务")
+        self.combo_dl_drama.pack(side="left")
+
+        self.btn_toggle_drama_collapse = ctk.CTkButton(
+            q_inner, text="🔼 全部收缩分集", width=110, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._toggle_current_drama_collapse
+        )
+        self.btn_toggle_drama_collapse.pack(side="right")
+
+        ctk.CTkLabel(
+            q_inner, text="并发数可在工具栏或「设置」调整",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(side="right", padx=(0, 14))
+
+        self.btn_toggle_dash = ctk.CTkButton(page, text="", width=0, height=0)
+        self.btn_hongguo_auth_dl = ctk.CTkButton(page, text="", width=0, height=0)
+
+        # 4. 紧凑任务滚动区
         self.task_scroll = ctk.CTkScrollableFrame(page, fg_color="transparent", corner_radius=0)
         self.task_scroll.pack(fill="both", expand=True)
 
-    def _create_metric_pill(self, parent, title, init_val, val_color):
-        pill = ctk.CTkFrame(parent, fg_color="#f3f4f6", corner_radius=6)
-        pill.pack(side="left", padx=4)
-        ctk.CTkLabel(pill, text=f"{title}:", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left", padx=(8, 2), pady=4)
-        lbl_v = ctk.CTkLabel(pill, text=init_val, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=val_color)
+    def _create_metric_pill(self, parent, title, init_val, val_color, bg_color=COLOR_CARD_INNER):
+        pill = ctk.CTkFrame(parent, fg_color=bg_color, corner_radius=6)
+        pill.pack(side="left", padx=3)
+        ctk.CTkLabel(
+            pill, text=f"{title}",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_SUB
+        ).pack(side="left", padx=(8, 4), pady=4)
+        lbl_v = ctk.CTkLabel(
+            pill, text=init_val,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=val_color
+        )
         lbl_v.pack(side="left", padx=(0, 8), pady=4)
         return lbl_v
 
@@ -2373,15 +2819,19 @@ class CPMovieApp(ctk.CTk):
     def _set_task_filter(self, filter_key: str):
         self.current_task_filter = filter_key
         for k, btn in self.filter_buttons.items():
-            if k == filter_key:
-                btn.configure(fg_color=COLOR_ACCENT, text_color="#ffffff", border_width=0)
-            else:
-                btn.configure(fg_color="#f1f5f9", text_color=COLOR_TEXT_SUB, border_width=1, border_color=COLOR_BORDER)
+            is_act = (k == filter_key)
+            btn.configure(
+                fg_color=COLOR_ACCENT_LIGHT if is_act else "transparent",
+                hover_color=COLOR_ACCENT_LIGHT if is_act else COLOR_SIDEBAR,
+                text_color=COLOR_ACCENT_TEXT if is_act else COLOR_TEXT_SUB,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal"),
+                border_width=0
+            )
         self._update_collapse_button_state()
         self._render_download_tasks_ui()
 
     def _render_download_tasks_ui(self):
-        """极速分批渲染当前选定的短剧折叠分组与分集，杜绝界面卡顿"""
+        """分剧分组展示紧凑下载任务列表 (Clean Grouped List + Flat Hairline Task Rows)"""
         for w in self.task_scroll.winfo_children():
             w.destroy()
         self.task_widget_rows.clear()
@@ -2392,12 +2842,27 @@ class CPMovieApp(ctk.CTk):
             filtered = [t for t in filtered if t.series_title == self.current_dl_drama_filter]
 
         if not filtered:
-            msg = "暂无下载任务，请在【红果短剧片库】中选择短剧点击【选集并加入下载管理】"
-            ctk.CTkLabel(self.task_scroll, text=msg, font=ctk.CTkFont(family=FONT_FAMILY, size=12), text_color=COLOR_TEXT_MUTED).pack(pady=40)
+            empty_box = ctk.CTkFrame(self.task_scroll, fg_color="transparent")
+            empty_box.pack(pady=70)
+            ctk.CTkLabel(
+                empty_box, text="暂无下载任务",
+                font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
+                text_color=COLOR_TEXT_MAIN
+            ).pack(pady=(0, 6))
+            ctk.CTkLabel(
+                empty_box, text="前往「发现短剧」浏览片库并勾选想要下载的分集。",
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+                text_color=COLOR_TEXT_SUB
+            ).pack(pady=(0, 14))
+            ctk.CTkButton(
+                empty_box, text="前往发现短剧", height=35, width=130, corner_radius=7,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+                fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+                command=lambda: self._switch_page("library")
+            ).pack()
             self._tasks_ui_dirty = False
             return
 
-        # 1. 任务按短剧进行自然序分组归类
         dramas_order = []
         dramas_map = {}
         for task in filtered:
@@ -2407,7 +2872,6 @@ class CPMovieApp(ctk.CTk):
                 dramas_order.append(st)
             dramas_map[st].append(task)
 
-        # 2. 依次构建每个短剧的折叠收缩分组卡片
         if not hasattr(self, "_dramas_seen"):
             self._dramas_seen = set()
 
@@ -2421,7 +2885,6 @@ class CPMovieApp(ctk.CTk):
             wait_cnt = sum(1 for t in tasks if t.status == "waiting")
             act_cnt = active_cnt + wait_cnt
 
-            # 智能初次默认收缩：新长剧(>10集)默认折叠，瞬时秒开；点击【展开分集】即可查看明细
             if st not in self._dramas_seen:
                 self._dramas_seen.add(st)
                 if total_cnt > 10:
@@ -2429,174 +2892,129 @@ class CPMovieApp(ctk.CTk):
 
             is_collapsed = st in self.collapsed_dramas
 
-            card = ctk.CTkFrame(self.task_scroll, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-            card.pack(fill="x", pady=4, padx=4)
-
-            # 短剧分组标题控制栏
-            h_bar = ctk.CTkFrame(card, fg_color="transparent")
-            h_bar.pack(fill="x", padx=10, pady=7)
-
-            # 折叠指示箭头与剧名（点击切换折叠收缩）
-            icon = "▶" if is_collapsed else "▼"
-            btn_title = ctk.CTkButton(
-                h_bar,
-                text=f"{icon}  《{st}》",
-                font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-                fg_color="transparent",
-                hover_color=COLOR_CARD_HOVER,
-                text_color=COLOR_TEXT_MAIN,
-                anchor="w",
-                command=lambda s=st: self._toggle_drama_group_collapse(s)
+            # 外层纯白组容器 (1px warm stone border, radius 12)
+            card = ctk.CTkFrame(
+                self.task_scroll, fg_color=COLOR_CARD,
+                corner_radius=12, border_width=1, border_color=COLOR_BORDER
             )
-            btn_title.pack(side="left", padx=(0, 6))
+            card.pack(fill="x", pady=(0, 10))
 
-            # 集数统计与进度状态徽标
+            h_bar = ctk.CTkFrame(card, fg_color="transparent")
+            h_bar.pack(fill="x", padx=16, pady=10)
+
+            icon = "▸" if is_collapsed else "▾"
+            disp_st = st if len(st) <= 15 else st[:14] + "…"
+            ctk.CTkButton(
+                h_bar, text=f"{icon} 《{disp_st}》", width=10, height=30,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+                fg_color="transparent", hover_color=COLOR_SIDEBAR,
+                text_color=COLOR_TEXT_MAIN, anchor="w", corner_radius=6,
+                command=lambda s=st: self._toggle_drama_group_collapse(s)
+            ).pack(side="left", padx=(0, 8))
+
             ctk.CTkLabel(
-                h_bar,
-                text=f"共 {total_cnt} 集",
+                h_bar, text=f"{comp_cnt}/{total_cnt} 集",
                 font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                text_color=COLOR_TEXT_MUTED
+                fg_color=COLOR_CARD_INNER, text_color=COLOR_TEXT_SUB,
+                corner_radius=5, padx=8, pady=2
             ).pack(side="left", padx=(0, 8))
 
             if comp_cnt == total_cnt:
-                st_text = f"✅ 全部已完成 ({comp_cnt}/{total_cnt}集 · 100%)"
-                st_color = COLOR_SUCCESS
+                st_text, st_color = "✓ 全部完成", COLOR_SUCCESS
             elif active_cnt > 0:
-                st_text = f"⚡ 正在下载 ({comp_cnt}/{total_cnt}集)"
-                st_color = COLOR_ACCENT
+                st_text, st_color = f"● 下载中 ({active_cnt})", COLOR_ACCENT
             elif fail_cnt > 0:
-                st_text = f"⚠️ 存在异常 ({fail_cnt}集)"
-                st_color = COLOR_DANGER
+                st_text, st_color = f"! 异常 ({fail_cnt}集)", COLOR_DANGER
             else:
-                st_text = f"⏸️ 等待调度 ({comp_cnt}/{total_cnt}集)"
-                st_color = COLOR_WARNING
+                st_text, st_color = "⏸ 等待调度", COLOR_TEXT_MUTED
 
             ctk.CTkLabel(
-                h_bar,
-                text=st_text,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                h_bar, text=st_text,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
                 text_color=st_color
-            ).pack(side="left", padx=(0, 8))
+            ).pack(side="left")
 
-            # 右侧操作按钮组：收缩/展开切换 + 快速打开目录 + 快速文案 + 快速封面 + 快速拼接
-            col_text = f"🔽 展开分集 ({total_cnt}集)" if is_collapsed else "🔼 收缩分集"
-            col_color = COLOR_ACCENT if is_collapsed else "#f1f5f9"
-            col_hover = COLOR_ACCENT_HOVER if is_collapsed else "#e2e8f0"
-            col_tcol = "#ffffff" if is_collapsed else COLOR_TEXT_SUB
-            btn_col = ctk.CTkButton(
-                h_bar,
-                text=col_text,
-                width=105, height=28,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                fg_color=col_color,
-                hover_color=col_hover,
-                text_color=col_tcol,
-                border_width=0 if is_collapsed else 1, border_color=COLOR_BORDER,
+            # 右侧节制统一样式操作组
+            col_text = f"展开 ({total_cnt}集) ▾" if is_collapsed else "收起 ▴"
+            ctk.CTkButton(
+                h_bar, text=col_text, width=88, height=28, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold" if is_collapsed else "normal"),
+                fg_color=COLOR_ACCENT_LIGHT if is_collapsed else COLOR_SIDEBAR,
+                hover_color="#f4d5d2" if is_collapsed else COLOR_SIDEBAR_HOVER,
+                text_color=COLOR_ACCENT_TEXT if is_collapsed else COLOR_TEXT_SUB,
                 command=lambda s=st: self._toggle_drama_group_collapse(s)
-            )
-            btn_col.pack(side="right", padx=2)
+            ).pack(side="right", padx=(4, 0))
+
+            ctk.CTkButton(
+                h_bar, text="🎬 拼接长片", width=80, height=28, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
+                command=lambda s=st: self._quick_merge_drama(s)
+            ).pack(side="right", padx=3)
+
+            ctk.CTkButton(
+                h_bar, text="🎨 封面", width=64, height=28, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+                border_width=1, border_color=COLOR_BORDER,
+                command=lambda s=st: self._quick_thumb_drama(s)
+            ).pack(side="right", padx=3)
+
+            ctk.CTkButton(
+                h_bar, text="📝 文案", width=64, height=28, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+                border_width=1, border_color=COLOR_BORDER,
+                command=lambda s=st: self._quick_seo_drama(s)
+            ).pack(side="right", padx=3)
 
             drama_dir = os.path.join(self.default_download_dir, clean_title(st))
-            def _open_folder(p=drama_dir):
-                os.makedirs(p, exist_ok=True)
-                os.startfile(p)
-
-            btn_folder = ctk.CTkButton(
-                h_bar,
-                text="📂 打开目录",
-                width=80, height=28,
+            ctk.CTkButton(
+                h_bar, text="📂 目录", width=64, height=28, corner_radius=6,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER_STRONG,
-                command=_open_folder
-            )
-            btn_folder.pack(side="right", padx=2)
+                fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+                border_width=1, border_color=COLOR_BORDER,
+                command=lambda p=drama_dir: [os.makedirs(p, exist_ok=True), os.startfile(p)]
+            ).pack(side="right", padx=3)
 
-            btn_seo = ctk.CTkButton(
-                h_bar,
-                text="📝 视频文案",
-                width=80, height=28,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#ffffff", hover_color="#f1f5f9", text_color=COLOR_TEXT_SUB,
-                border_width=1, border_color=COLOR_BORDER_STRONG,
-                command=lambda s=st: self._quick_seo_drama(s)
-            )
-            btn_seo.pack(side="right", padx=2)
-
-            btn_thumb = ctk.CTkButton(
-                h_bar,
-                text="🎨 制作封面",
-                width=80, height=28,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color="#f5f3ff", hover_color="#ede9fe", text_color="#7c3aed",
-                border_width=1, border_color="#ddd6fe",
-                command=lambda s=st: self._quick_thumb_drama(s)
-            )
-            btn_thumb.pack(side="right", padx=2)
-
-            if act_cnt > 0:
+            if fail_cnt > 0:
                 ctk.CTkButton(
-                    h_bar,
-                    text=f"⏸️ 暂停本剧 ({act_cnt})",
-                    width=92, height=28,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                    fg_color=COLOR_WARNING_LIGHT, hover_color="#fef3c7", text_color=COLOR_WARNING,
-                    border_width=1, border_color="#fde68a",
-                    command=lambda s=st: self._pause_drama_tasks(s)
-                ).pack(side="right", padx=2)
+                    h_bar, text=f"🔄 重试 ({fail_cnt})", width=76, height=28, corner_radius=6,
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                    fg_color=COLOR_DANGER_LIGHT, hover_color="#f5d5d2", text_color=COLOR_DANGER,
+                    command=lambda s=st: self._retry_drama_failed_tasks(s)
+                ).pack(side="right", padx=3)
 
             if pause_cnt > 0 or fail_cnt > 0:
                 ctk.CTkButton(
-                    h_bar,
-                    text=f"▶️ 继续本剧 ({pause_cnt + fail_cnt})",
-                    width=92, height=28,
+                    h_bar, text="▶ 继续", width=64, height=28, corner_radius=6,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                    fg_color=COLOR_SUCCESS_LIGHT, hover_color="#d1fae5", text_color=COLOR_SUCCESS,
-                    border_width=1, border_color="#a7f3d0",
+                    fg_color=COLOR_SUCCESS_LIGHT, hover_color="#dcebe0", text_color=COLOR_SUCCESS,
                     command=lambda s=st: self._resume_drama_tasks(s)
-                ).pack(side="right", padx=2)
+                ).pack(side="right", padx=3)
 
-            if fail_cnt > 0:
-                btn_retry = ctk.CTkButton(
-                    h_bar,
-                    text=f"🔄 重试异常 ({fail_cnt})",
-                    width=96, height=28,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                    fg_color=COLOR_DANGER_LIGHT, hover_color="#fee2e2", text_color=COLOR_DANGER,
-                    border_width=1, border_color="#fecaca",
-                    command=lambda s=st: self._retry_drama_failed_tasks(s)
-                )
-                btn_retry.pack(side="right", padx=2)
-
-            btn_merge = ctk.CTkButton(
-                h_bar,
-                text="🎬 拼接长片",
-                width=80, height=28,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                fg_color=COLOR_ACCENT_LIGHT, hover_color="#dbeafe", text_color=COLOR_ACCENT,
-                border_width=1, border_color="#bfdbfe",
-                command=lambda s=st: self._quick_merge_drama(s)
-            )
-            btn_merge.pack(side="right", padx=2)
-
-            # 若当前处于收缩状态，仅显示一行紧凑提示，不构建内部几十上百个分集控件
-            if is_collapsed:
-                hint_frame = ctk.CTkFrame(card, fg_color="transparent")
-                hint_frame.pack(fill="x", padx=14, pady=(0, 6))
-                ctk.CTkLabel(
-                    hint_frame,
-                    text=f"✨ 已收缩 {total_cnt} 集任务明细 (后台多线程正常并发下载中) · 点击【展开分集】查看分集实时进度",
+            if act_cnt > 0:
+                ctk.CTkButton(
+                    h_bar, text="⏸ 暂停", width=64, height=28, corner_radius=6,
                     font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                    text_color="#64748b"
-                ).pack(side="left")
+                    fg_color=COLOR_WARNING_LIGHT, hover_color="#faeccf", text_color=COLOR_WARNING,
+                    command=lambda s=st: self._pause_drama_tasks(s)
+                ).pack(side="right", padx=3)
+
+            if is_collapsed:
+                ctk.CTkLabel(
+                    card,
+                    text=f"已折叠 {total_cnt} 集任务 · 后台线程正常调度中，点击右侧【展开】查看逐集进度",
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+                    text_color=COLOR_TEXT_MUTED, anchor="w"
+                ).pack(fill="x", padx=18, pady=(0, 10))
             else:
-                # 展开状态：首批 25 集瞬时上屏呈现，后续分集平滑异步填充，彻底消灭 UI 阻塞
+                ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=16)
                 ep_container = ctk.CTkFrame(card, fg_color="transparent")
-                ep_container.pack(fill="x", padx=6, pady=(0, 6))
+                ep_container.pack(fill="x", padx=14, pady=(2, 8))
 
                 CHUNK_SIZE = 25
-                initial_tasks = tasks[:CHUNK_SIZE]
-                for task in initial_tasks:
+                for task in tasks[:CHUNK_SIZE]:
                     self._build_task_row(task, parent=ep_container)
 
                 if len(tasks) > CHUNK_SIZE:
@@ -2607,96 +3025,102 @@ class CPMovieApp(ctk.CTk):
                     self.after(10, _render_remaining)
 
                 if len(tasks) > 80:
-                    c_more = ctk.CTkFrame(ep_container, fg_color=COLOR_CARD_INNER, corner_radius=6, border_width=1, border_color=COLOR_BORDER)
-                    c_more.pack(fill="x", padx=4, pady=4)
                     ctk.CTkLabel(
-                        c_more,
-                        text=f"⚡ 本剧共有 {len(tasks)} 集（已流畅展示前 80 集，其余集数均在后台并发调度中，可在上方一键合成长片）",
+                        ep_container,
+                        text=f"本剧共 {len(tasks)} 集（列表流畅展示前 80 集，其余集数均在后台队列正常运行）",
                         font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-                        text_color=COLOR_ACCENT
-                    ).pack(pady=6)
+                        text_color=COLOR_TEXT_MUTED
+                    ).pack(pady=8)
 
         self._tasks_ui_dirty = False
 
     def _build_task_row(self, task: DownloadTask, parent=None):
+        """构建 DownloadManager 风格的极简分隔行 (.dm-task：非叠放卡片，用浅灰细线区隔)"""
         target_parent = parent if parent is not None else self.task_scroll
-        row = ctk.CTkFrame(target_parent, fg_color=COLOR_CARD, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        row.pack(fill="x", pady=3, padx=4)
+        row_wrap = tk.Frame(target_parent, bg="#ffffff")
+        row_wrap.pack(fill="x")
 
-        # 1. 右列（操作区与状态）：轻量原生布局，极速渲染，大按键触控
+        row = tk.Frame(row_wrap, bg="#ffffff")
+        row.pack(fill="x", padx=4, pady=8)
+
+        # 1. 右侧状态与轻量图标按钮
         c_right = tk.Frame(row, bg="#ffffff")
-        c_right.pack(side="right", padx=(8, 12), pady=6)
+        c_right.pack(side="right", padx=(8, 4))
 
         if task.status == "failed" and any(k in task.error_msg for k in ["版权", "专享", "需红果", "需账号", "保护"]):
-            s_color, s_text = (COLOR_WARNING, "🔒 需账号")
+            s_color, s_text = (COLOR_WARNING, "需账号")
         else:
             status_colors = {
-                "waiting": (COLOR_WARNING, "等待中"),
-                "downloading": (COLOR_SUCCESS, "下载中"),
-                "completed": (COLOR_ACCENT, "已完成"),
-                "failed": (COLOR_DANGER, "下载失败"),
+                "waiting": (COLOR_TEXT_SUB, "等待中"),
+                "downloading": (COLOR_ACCENT, "下载中"),
+                "completed": (COLOR_SUCCESS, "已完成"),
+                "failed": (COLOR_DANGER, "失败"),
                 "paused": (COLOR_TEXT_MUTED, "已暂停")
             }
             s_color, s_text = status_colors.get(task.status, (COLOR_TEXT_MUTED, task.status))
 
         lbl_status = tk.Label(
             c_right, text=s_text,
-            font=(FONT_FAMILY, 10, "bold"), fg=s_color, bg="#ffffff", width=8
+            font=(FONT_FAMILY, 10, "bold"), fg=s_color, bg="#ffffff", width=7
         )
         lbl_status.pack(side="left", padx=(0, 6))
 
-        # 主操作按钮 (开始/暂停/打开)
         btn_toggle = ctk.CTkButton(
-            c_right, text="操作", width=76, height=32,
+            c_right, text="操作", width=66, height=28, corner_radius=6,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER,
+            fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB,
             command=lambda tid=task.task_id: self._on_task_action_toggle(tid)
         )
-        btn_toggle.pack(side="left", padx=3)
+        btn_toggle.pack(side="left", padx=2)
 
-        # 专用单集重试/重下按钮 (随时一键重新拉取官方1080P正片重下)
         btn_retry = ctk.CTkButton(
-            c_right, text="🔄 重试", width=64, height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER,
+            c_right, text="🔄", width=30, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
             command=lambda tid=task.task_id: self._on_task_force_retry(tid)
         )
-        btn_retry.pack(side="left", padx=3)
+        btn_retry.pack(side="left", padx=2)
 
         btn_del = ctk.CTkButton(
-            c_right, text="✕", width=32, height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_DANGER_LIGHT, hover_color="#fee2e2", text_color=COLOR_DANGER,
-            border_width=1, border_color="#fecaca",
+            c_right, text="✕", width=30, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color="transparent", hover_color=COLOR_DANGER_LIGHT, text_color=COLOR_DANGER,
             command=lambda tid=task.task_id: self._on_task_delete_click(tid)
         )
-        btn_del.pack(side="left", padx=(3, 0))
+        btn_del.pack(side="left", padx=(2, 0))
 
-        # 2. 左列（剧名与集数）：轻量原生 Frame
-        c_left = tk.Frame(row, bg="#ffffff", width=250, height=44)
-        c_left.pack(side="left", padx=(12, 8), pady=6)
+        # 2. 左侧简洁编号牌 + 剧集标题
+        c_left = tk.Frame(row, bg="#ffffff", width=230, height=40)
+        c_left.pack(side="left", padx=(2, 8))
         c_left.pack_propagate(False)
 
-        lbl_name = tk.Label(
-            c_left, text=f"《{task.series_title}》",
-            font=(FONT_FAMILY, 11, "bold"), fg=COLOR_TEXT_MAIN, bg="#ffffff", anchor="w"
+        badge_ep = tk.Label(
+            c_left, text=f"{task.ep_index:02d}",
+            font=(FONT_FAMILY, 10, "bold"), fg=COLOR_TEXT_MAIN, bg=COLOR_CARD_INNER,
+            width=4, height=2
         )
-        lbl_name.pack(fill="x", pady=(2, 1))
+        badge_ep.pack(side="left", padx=(0, 10))
 
-        lbl_ep = tk.Label(
-            c_left, text=f"第 {task.ep_index:02d} 集  ·  1080P超清",
-            font=(FONT_FAMILY, 10, "bold"), fg=COLOR_ACCENT, bg="#ffffff", anchor="w"
-        )
-        lbl_ep.pack(fill="x")
+        t_col = tk.Frame(c_left, bg="#ffffff")
+        t_col.pack(side="left", fill="both", expand=True)
 
-        # 3. 中列（进度条与下载速率信息）
+        tk.Label(
+            t_col, text=f"《{task.series_title}》",
+            font=(FONT_FAMILY, 10, "bold"), fg=COLOR_TEXT_MAIN, bg="#ffffff", anchor="w"
+        ).pack(fill="x")
+
+        tk.Label(
+            t_col, text=f"第 {task.ep_index:02d} 集 · 1080P",
+            font=(FONT_FAMILY, 9), fg=COLOR_TEXT_MUTED, bg="#ffffff", anchor="w"
+        ).pack(fill="x")
+
+        # 3. 中部极细 4px 珊瑚红进度条 + 速率数字
         c_mid = tk.Frame(row, bg="#ffffff")
-        c_mid.pack(side="left", fill="x", expand=True, padx=(8, 14), pady=6)
+        c_mid.pack(side="left", fill="x", expand=True, padx=(8, 12))
 
-        prog_bar = ctk.CTkProgressBar(c_mid, height=7, corner_radius=4, progress_color=COLOR_ACCENT, fg_color="#e2e8f0")
-        prog_bar.pack(fill="x", pady=(4, 2))
+        p_col = COLOR_SUCCESS if task.status == "completed" else (COLOR_DANGER if task.status == "failed" else COLOR_ACCENT)
+        prog_bar = ctk.CTkProgressBar(c_mid, height=4, corner_radius=2, progress_color=p_col, fg_color=COLOR_BORDER_MUTED)
+        prog_bar.pack(fill="x", pady=(6, 4))
         prog_bar.set(task.progress)
 
         lbl_info = tk.Label(
@@ -2705,11 +3129,13 @@ class CPMovieApp(ctk.CTk):
         )
         lbl_info.pack(fill="x")
 
+        # 1px 柔和内部分割线
+        tk.Frame(row_wrap, height=1, bg=COLOR_BORDER_MUTED).pack(fill="x")
+
         self._configure_task_action_btn(task, btn_toggle, btn_retry)
 
-        # 缓存控件引用以备平滑局部刷新
         self.task_widget_rows[task.task_id] = {
-            "row": row,
+            "row": row_wrap,
             "prog_bar": prog_bar,
             "lbl_info": lbl_info,
             "lbl_status": lbl_status,
@@ -2718,11 +3144,9 @@ class CPMovieApp(ctk.CTk):
         }
 
     def _auto_retry_single_task(self, task: DownloadTask):
-        """全自动重新获取官方授权并重试该任务"""
         self._on_task_force_retry(task.task_id)
 
     def _on_task_action_toggle(self, tid: str):
-        """处理任务行主操作按钮点击 (打开目录、暂停、恢复、开始)"""
         task = self.download_mgr.tasks.get(tid)
         if not task:
             return
@@ -2740,7 +3164,6 @@ class CPMovieApp(ctk.CTk):
             self.download_mgr.resume_task(tid)
 
     def _on_task_force_retry(self, tid: str):
-        """无论处于何种状态，一键强制重试/重下该集完整正片"""
         task = self.download_mgr.tasks.get(tid)
         if not task:
             return
@@ -2748,12 +3171,10 @@ class CPMovieApp(ctk.CTk):
         self.show_toast(f"🔄 已重新调度《{task.series_title}》第 {task.ep_index} 集")
 
     def _pause_drama_tasks(self, series_title: str):
-        """一键暂停该短剧的所有未完成任务"""
         self.download_mgr.pause_series(series_title)
         self.show_toast(f"⏸️ 已暂停《{series_title}》的下载任务")
 
     def _resume_drama_tasks(self, series_title: str):
-        """一键继续/开始该短剧的所有暂停任务"""
         self.download_mgr.resume_series(series_title)
         self.show_toast(f"▶️ 已继续《{series_title}》的下载任务")
 
@@ -2769,25 +3190,25 @@ class CPMovieApp(ctk.CTk):
 
     def _configure_task_action_btn(self, task: DownloadTask, btn_toggle: ctk.CTkButton, btn_retry: Optional[ctk.CTkButton] = None):
         if task.status == "completed":
-            btn_toggle.configure(text="📂 打开", fg_color=COLOR_ACCENT_LIGHT, hover_color="#dbeafe", text_color=COLOR_ACCENT)
+            btn_toggle.configure(text="📂 打开", fg_color=COLOR_SUCCESS_LIGHT, hover_color="#dcebe0", text_color=COLOR_SUCCESS)
             if btn_retry:
-                btn_retry.configure(text="🔄 重下", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB)
+                btn_retry.configure(text="🔄", fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB)
         elif task.status == "downloading":
-            btn_toggle.configure(text="⏸️ 暂停", fg_color=COLOR_WARNING_LIGHT, hover_color="#fef3c7", text_color=COLOR_WARNING)
+            btn_toggle.configure(text="⏸ 暂停", fg_color=COLOR_WARNING_LIGHT, hover_color="#faeccf", text_color=COLOR_WARNING)
             if btn_retry:
-                btn_retry.configure(text="🔄 重试", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB)
+                btn_retry.configure(text="🔄", fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB)
         elif task.status == "waiting":
-            btn_toggle.configure(text="⏸️ 暂停", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_MUTED)
+            btn_toggle.configure(text="⏸ 暂停", fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MUTED)
             if btn_retry:
-                btn_retry.configure(text="🔄 重试", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB)
+                btn_retry.configure(text="🔄", fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB)
         elif task.status == "paused":
-            btn_toggle.configure(text="▶️ 开始", fg_color=COLOR_SUCCESS_LIGHT, hover_color="#d1fae5", text_color=COLOR_SUCCESS)
+            btn_toggle.configure(text="▶ 开始", fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT)
             if btn_retry:
-                btn_retry.configure(text="🔄 重试", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB)
+                btn_retry.configure(text="🔄", fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB)
         elif task.status == "failed":
-            btn_toggle.configure(text="▶️ 开始", fg_color=COLOR_SUCCESS_LIGHT, hover_color="#d1fae5", text_color=COLOR_SUCCESS)
+            btn_toggle.configure(text="▶ 开始", fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT)
             if btn_retry:
-                btn_retry.configure(text="🔄 重试", fg_color=COLOR_DANGER_LIGHT, hover_color="#fee2e2", text_color=COLOR_DANGER)
+                btn_retry.configure(text="🔄", fg_color=COLOR_DANGER_LIGHT, hover_color="#f4d5d2", text_color=COLOR_DANGER)
 
     def _format_task_info(self, task: DownloadTask) -> str:
         d_str = format_bytes(task.downloaded_bytes)
@@ -2795,31 +3216,32 @@ class CPMovieApp(ctk.CTk):
         sp_str = f"{format_bytes(task.speed)}/s" if task.status == "downloading" else ""
         pct_str = f"{int(task.progress * 100)}%"
         if task.status == "downloading":
-            return f"{d_str} / {t_str}  |  {pct_str}  ⚡ {sp_str}"
+            return f"{d_str} / {t_str}  ·  {pct_str}  ·  {sp_str}"
         elif task.status == "completed":
-            return f"{d_str}  |  100% 已就绪"
+            return f"{d_str}  ·  100% 已就绪"
         elif task.status == "failed":
             if any(k in task.error_msg for k in ["版权", "专享", "需红果", "需账号", "保护"]):
-                return "🔒 官方限制: 第6集起受保护，请点右上角【官方授权】绑定后点【重试】"
-            return f"⚠️ 下载受阻: {task.error_msg} (可点击【🔄 重试】)"
-        return f"{d_str} / {t_str}  |  {pct_str}  {sp_str}"
+                return "第6集起受官方保护，请点右上角【官方账号】授权后重试"
+            return f"下载异常: {task.error_msg}"
+        return f"{d_str} / {t_str}  ·  {pct_str}"
 
     def _on_download_task_update(self, task: DownloadTask):
-        """调度器后台线程触发，仅安全更新对应单行控件，绝对禁止全表重构"""
         def _update():
             widgets = self.task_widget_rows.get(task.task_id)
             if widgets:
                 try:
+                    p_col = COLOR_SUCCESS if task.status == "completed" else (COLOR_DANGER if task.status == "failed" else COLOR_ACCENT)
+                    widgets["prog_bar"].configure(progress_color=p_col)
                     widgets["prog_bar"].set(task.progress)
                     widgets["lbl_info"].configure(text=self._format_task_info(task))
                     if task.status == "failed" and "专享" in task.error_msg:
-                        sc, st = (COLOR_WARNING, "🔒 App专享")
+                        sc, st = (COLOR_WARNING, "需账号")
                     else:
                         status_colors = {
-                            "waiting": (COLOR_WARNING, "等待中"),
-                            "downloading": (COLOR_SUCCESS, "下载中"),
-                            "completed": (COLOR_ACCENT, "已完成"),
-                            "failed": (COLOR_DANGER, "下载失败"),
+                            "waiting": (COLOR_TEXT_SUB, "等待中"),
+                            "downloading": (COLOR_ACCENT, "下载中"),
+                            "completed": (COLOR_SUCCESS, "已完成"),
+                            "failed": (COLOR_DANGER, "失败"),
                             "paused": (COLOR_TEXT_MUTED, "已暂停")
                         }
                         sc, st = status_colors.get(task.status, (COLOR_TEXT_MUTED, task.status))
@@ -2831,17 +3253,16 @@ class CPMovieApp(ctk.CTk):
                 except Exception:
                     pass
         self.safe_after(_update)
+
     def _schedule_dashboard_refresh(self):
-        """定期刷新顶部仪表盘统计指标与进行中下载任务进度（解耦高频刷新，杜绝卡顿）"""
         try:
             stats = self.download_mgr.get_stats()
             self.dash_card_total.configure(text=f"{stats['total']} 集")
-            self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency} 线程")
+            self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency}")
             self.dash_card_speed.configure(text=f"{format_bytes(stats['total_speed'])}/s")
             self.dash_card_comp.configure(text=f"{stats['completed']} 集")
             self.dash_card_fail.configure(text=f"{stats['failed']} 集")
 
-            # 仅在下载管理页活跃时，平滑更新活跃下载中的任务（至多 3~8 个，杜绝遍历上千任务造成 CPU 负载）
             if getattr(self, "current_page", "") == "download":
                 for task in self.download_mgr.get_active_tasks():
                     widgets = self.task_widget_rows.get(task.task_id)
@@ -2852,16 +3273,18 @@ class CPMovieApp(ctk.CTk):
             pass
         interval = 350 if getattr(self, "current_page", "") == "download" else 1000
         self.after(interval, self._schedule_dashboard_refresh)
+
     def _on_change_dl_concurrency(self, val: str):
-        """下载管理页面工具栏并发切换回调"""
         try:
             c = int(val.split()[0])
             self.download_mgr.set_max_concurrency(c)
             if hasattr(self, "combo_conc"):
                 self.combo_conc.set(str(c))
+            if hasattr(self, "_update_conc_chips_visual"):
+                self._update_conc_chips_visual(c)
             if hasattr(self, "dash_card_active"):
                 stats = self.download_mgr.get_stats()
-                self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency} 线程")
+                self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency}")
         except Exception:
             pass
 
@@ -2885,7 +3308,6 @@ class CPMovieApp(ctk.CTk):
         self._render_download_tasks_ui()
 
     def _toggle_current_drama_collapse(self):
-        """切换当前选定短剧的分集列表收缩/展开状态"""
         drama = self.current_dl_drama_filter
         if not drama or drama == "全部短剧任务":
             drama = self.current_drama_title
@@ -2906,7 +3328,6 @@ class CPMovieApp(ctk.CTk):
         self._render_download_tasks_ui()
 
     def _toggle_drama_group_collapse(self, drama_title: str):
-        """切换单个短剧分组的收缩/展开"""
         if drama_title in self.collapsed_dramas:
             self.collapsed_dramas.remove(drama_title)
         else:
@@ -2915,20 +3336,17 @@ class CPMovieApp(ctk.CTk):
         self._render_download_tasks_ui()
 
     def _collapse_all_dramas(self):
-        """一键收缩所有短剧分组"""
         all_dramas = [d["title"] for d in self.get_all_available_dramas()]
         self.collapsed_dramas = set(all_dramas)
         self._update_collapse_button_state()
         self._render_download_tasks_ui()
 
     def _expand_all_dramas(self):
-        """一键展开所有短剧分组"""
         self.collapsed_dramas.clear()
         self._update_collapse_button_state()
         self._render_download_tasks_ui()
 
     def _update_collapse_button_state(self):
-        """同步更新联动横幅上的收缩/展开按钮文字与样式"""
         if not hasattr(self, "btn_toggle_drama_collapse"):
             return
         drama = self.current_dl_drama_filter
@@ -2941,31 +3359,34 @@ class CPMovieApp(ctk.CTk):
             cnt_str = f" ({cnt}集)" if cnt > 0 else ""
             if is_col:
                 self.btn_toggle_drama_collapse.configure(
-                    text=f"🔽 展开分集{cnt_str}",
-                    fg_color="#0284c7",
-                    hover_color="#0369a1"
+                    text=f"▾ 展开分集{cnt_str}",
+                    fg_color=COLOR_ACCENT_LIGHT,
+                    hover_color="#f4d5d2",
+                    text_color=COLOR_ACCENT_TEXT
                 )
             else:
                 self.btn_toggle_drama_collapse.configure(
-                    text=f"🔼 收缩分集{cnt_str}",
-                    fg_color="#334155",
-                    hover_color="#475569"
+                    text=f"▴ 收缩分集{cnt_str}",
+                    fg_color=COLOR_CARD,
+                    hover_color=COLOR_SIDEBAR_HOVER,
+                    text_color=COLOR_TEXT_SUB
                 )
         else:
             all_d = [d["title"] for d in self.get_all_available_dramas()]
             if all_d and len(self.collapsed_dramas) >= len(all_d):
                 self.btn_toggle_drama_collapse.configure(
-                    text="🔽 全部展开分集",
-                    fg_color="#0284c7",
-                    hover_color="#0369a1"
+                    text="▾ 全部展开分集",
+                    fg_color=COLOR_ACCENT_LIGHT,
+                    hover_color="#f4d5d2",
+                    text_color=COLOR_ACCENT_TEXT
                 )
             else:
                 self.btn_toggle_drama_collapse.configure(
-                    text="🔼 全部收缩分集",
-                    fg_color="#334155",
-                    hover_color="#475569"
+                    text="▴ 全部收缩分集",
+                    fg_color=COLOR_CARD,
+                    hover_color=COLOR_SIDEBAR_HOVER,
+                    text_color=COLOR_TEXT_SUB
                 )
-
     def _toggle_dash_collapse(self):
         """切换顶部数据统计卡片的展开与折叠"""
         if not hasattr(self, "dash_frame"):
@@ -2976,9 +3397,12 @@ class CPMovieApp(ctk.CTk):
             if hasattr(self, "btn_toggle_dash"):
                 self.btn_toggle_dash.configure(text="🔽 展开指标", fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff")
         else:
-            self.dash_frame.pack(fill="x", pady=(0, 10), before=self.toolbar)
+            pack_kw = {"fill": "x", "pady": (0, 12)}
+            if hasattr(self, "task_scroll") and self.task_scroll.winfo_exists():
+                pack_kw["before"] = self.task_scroll
+            self.dash_frame.pack(**pack_kw)
             if hasattr(self, "btn_toggle_dash"):
-                self.btn_toggle_dash.configure(text="🔼 收起指标", fg_color="#f1f5f9", hover_color="#e2e8f0", text_color=COLOR_TEXT_SUB)
+                self.btn_toggle_dash.configure(text="🔼 收起指标", fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB)
 
     def _quick_merge_drama(self, drama_title: str):
         """从分组卡片一键将指定短剧送入长片拼接工坊"""
@@ -3010,6 +3434,21 @@ class CPMovieApp(ctk.CTk):
             self.set_current_active_drama(title=drama_title)
         self._on_send_current_drama_to_thumb()
 
+    def _quick_seo_drama(self, drama_title: str):
+        """从分组卡片一键将指定短剧送入视频文案资料"""
+        dramas = self.get_all_available_dramas()
+        match = next((d for d in dramas if d["title"] == drama_title), None)
+        if match:
+            self.set_current_active_drama(
+                series_id=match.get("series_id", ""),
+                title=match["title"],
+                ep_count=match.get("ep_count", 0),
+                save_dir=match.get("save_dir", "")
+            )
+        else:
+            self.set_current_active_drama(title=drama_title)
+        self._on_send_current_drama_to_seo()
+
     def _on_send_completed_to_merger(self):
         """将已完成下载的分集无缝送入长片拼接工作台"""
         files = self.download_mgr.get_completed_files()
@@ -3033,17 +3472,17 @@ class CPMovieApp(ctk.CTk):
         auth = get_hongguo_auth_info()
         if auth.get("has_user_account"):
             nick = auth.get("nickname") or "已登录"
-            txt = f"👑 官方账号 ({nick[:8]})"
+            txt = f"● 官方账号 ({nick[:8]})"
             col = COLOR_SUCCESS_LIGHT
-            hov = "#d1fae5"
+            hov = "#dcebe0"
             tcol = COLOR_SUCCESS
-            bcol = "#a7f3d0"
+            bcol = "#cddfd2"
         else:
-            txt = "🔑 访客模式 (前5集免费·点击登录)"
+            txt = "🔑 访客模式 · 点击登录"
             col = COLOR_WARNING_LIGHT
-            hov = "#fef3c7"
+            hov = "#faeccf"
             tcol = COLOR_WARNING
-            bcol = "#fde68a"
+            bcol = "#e6d2a5"
 
         if hasattr(self, 'btn_global_account') and self.btn_global_account.winfo_exists():
             self.btn_global_account.configure(text=txt, fg_color=col, hover_color=hov, text_color=tcol, border_width=1, border_color=bcol)
@@ -6203,7 +6642,7 @@ class CPMovieApp(ctk.CTk):
             btn_link = ctk.CTkButton(
                 r_bot, text="🔗 打开视频", width=86, height=30,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-                fg_color=COLOR_ACCENT_LIGHT, hover_color="#dbeafe", text_color=COLOR_ACCENT,
+                fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT,
                 border_width=1, border_color="#bfdbfe",
                 command=lambda url=task.get("youtube_url"): webbrowser.open(url) if url else None
             )
@@ -6239,230 +6678,356 @@ class CPMovieApp(ctk.CTk):
         self.show_toast("✅ 已清理历史排期记录")
 
     # =========================================================================
-    # 模块 6: 引擎与系统设置
+    # 模块 6: 设置 (Settings.jsx 架构：居中阅读列 820px + 单一纯净白卡纵向分组 + 细分割线 + 统一底部保存操作栏)
     # =========================================================================
     def _init_page_settings(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
         self.pages["settings"] = page
 
-        scroll_settings = ctk.CTkScrollableFrame(page, fg_color="transparent")
+        scroll_settings = ctk.CTkScrollableFrame(page, fg_color="transparent", corner_radius=0)
         scroll_settings.pack(fill="both", expand=True)
+        scroll_settings.grid_columnconfigure(0, weight=1)
+        scroll_settings.grid_columnconfigure(1, weight=0)
+        scroll_settings.grid_columnconfigure(2, weight=1)
 
-        # ---------------------------------------------------------------------
-        # 1. AI 生图引擎与大模型配置 (双列清晰表单，去除突兀的大段说明)
-        # ---------------------------------------------------------------------
-        ai_card = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        ai_card.pack(fill="x", pady=(0, 10))
+        # 居中限制最大阅读宽度 (Settings.css: max-width: 840px; margin: 0 auto;)
+        col_wrap = ctk.CTkFrame(scroll_settings, fg_color="transparent", width=800)
+        col_wrap.grid(row=0, column=1, sticky="n", pady=(0, 24))
 
-        ai_hdr = ctk.CTkFrame(ai_card, fg_color="transparent")
-        ai_hdr.pack(fill="x", padx=16, pady=(16, 10))
+        def _on_settings_resize(event):
+            w = event.width
+            if w > 300:
+                target_w = min(820, max(560, w - 48))
+                if col_wrap.cget("width") != target_w:
+                    col_wrap.configure(width=target_w)
+        scroll_settings.bind("<Configure>", _on_settings_resize)
 
-        ctk.CTkLabel(
-            ai_hdr, text="🤖 AI 生图大模型引擎配置",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        ).pack(side="left")
-
-        ai_box = ctk.CTkFrame(ai_card, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        ai_box.pack(fill="x", padx=16, pady=(0, 14))
-
-        # 双列网格排版
-        grid_f = ctk.CTkFrame(ai_box, fg_color="transparent")
-        grid_f.pack(fill="x", padx=14, pady=12)
-        grid_f.grid_columnconfigure((0, 1), weight=1)
-
-        # 左列：服务商与 Base URL
-        c_left = ctk.CTkFrame(grid_f, fg_color="transparent")
-        c_left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-
-        ctk.CTkLabel(c_left, text="生图服务商:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
-        provider_names = [v["name"] for v in DEFAULT_PROVIDERS.values()]
-        cur_p_key = self.ai_cfg.get("provider", "custom")
-        cur_p_name = DEFAULT_PROVIDERS.get(cur_p_key, DEFAULT_PROVIDERS["custom"])["name"]
-        self.combo_ai_provider = ctk.CTkOptionMenu(
-            c_left, values=provider_names, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            command=self._on_change_ai_provider
-        )
-        self.combo_ai_provider.set(cur_p_name)
-        self.combo_ai_provider.pack(fill="x", pady=(0, 8))
-
-        ctk.CTkLabel(c_left, text="接口 Base URL:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
-        self.entry_ai_base_url = ctk.CTkEntry(c_left, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        self.entry_ai_base_url.insert(0, self.ai_cfg.get("base_url", "https://api.openai.com/v1"))
-        self.entry_ai_base_url.pack(fill="x")
-
-        # 右列：模型名称与 API Key
-        c_right = ctk.CTkFrame(grid_f, fg_color="transparent")
-        c_right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-
-        ctk.CTkLabel(c_right, text="生图模型 Model:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
-        self.entry_ai_model = ctk.CTkEntry(c_right, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="dall-e-3")
-        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "dall-e-3"))
-        self.entry_ai_model.pack(fill="x", pady=(0, 8))
-
-        ctk.CTkLabel(c_right, text="API Key 密钥:", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 2))
-        r_key_box = ctk.CTkFrame(c_right, fg_color="transparent")
-        r_key_box.pack(fill="x")
-
-        self.entry_ai_key = ctk.CTkEntry(r_key_box, height=32, font=ctk.CTkFont(family=FONT_FAMILY, size=11), show="*", placeholder_text="在此粘贴您的 AI API Key (sk-...)")
-        self.entry_ai_key.insert(0, self.ai_cfg.get("api_key", ""))
-        self.entry_ai_key.pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-        self.btn_toggle_ai_key = ctk.CTkButton(
-            r_key_box, text="👁️ 显示", width=68, height=32,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_toggle_show_ai_key
-        )
-        self.btn_toggle_ai_key.pack(side="left")
-
-        # AI 底栏操作条 (紧凑说明与操作)
-        ai_acts = ctk.CTkFrame(ai_card, fg_color="transparent")
-        ai_acts.pack(fill="x", padx=16, pady=(0, 16))
+        # 1. 页面大标题 (.settings-header)
+        header = ctk.CTkFrame(col_wrap, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 14))
 
         ctk.CTkLabel(
-            ai_acts, text="💡 支持标准 OpenAI 协议生图网关及官方 API，配置后可在【爆款封面工坊】一键调用",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED
-        ).pack(side="left")
-
-        ctk.CTkButton(
-            ai_acts, text="💾 保存 AI 配置", height=32, width=120,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
-            command=self._on_save_app_settings_btn
-        ).pack(side="right", padx=(6, 0))
-
-        ctk.CTkButton(
-            ai_acts, text="⚡ 测试连通性", height=32, width=110,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            command=self._on_test_ai_connection
-        ).pack(side="right")
-
-        # ---------------------------------------------------------------------
-        # 2. 引擎组件状态与环境参数
-        # ---------------------------------------------------------------------
-        card_env = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        card_env.pack(fill="x", pady=(0, 10))
-
-        ce_hdr = ctk.CTkFrame(card_env, fg_color="transparent")
-        ce_hdr.pack(fill="x", padx=16, pady=(16, 10))
+            header, text="设置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=24, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w")
 
         ctk.CTkLabel(
-            ce_hdr, text="⚙️ 核心引擎组件与下载并发",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        ).pack(side="left")
+            header, text="让下载目录、并发控制、本地处理引擎与 AI 生图模型，按你的习惯运行。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_SUB, anchor="w"
+        ).pack(anchor="w", pady=(3, 0))
 
-        env_box = ctk.CTkFrame(card_env, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        env_box.pack(fill="x", padx=16, pady=(0, 14))
-
-        # 状态胶囊徽章行
-        r_chips = ctk.CTkFrame(env_box, fg_color="transparent")
-        r_chips.pack(fill="x", padx=14, pady=(12, 8))
-
-        self.lbl_ffmpeg_status = ctk.CTkLabel(
-            r_chips, text="🎬 FFmpeg 独立引擎已就绪",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color="#10b981", fg_color="#f0fdf4",
-            corner_radius=6, padx=10, pady=5
+        # 2. 单一纯净白卡 (.settings-card: radius 14px, 1px warm border, internal padding)
+        card = ctk.CTkFrame(
+            col_wrap, fg_color=COLOR_CARD,
+            corner_radius=14, border_width=1, border_color=COLOR_BORDER
         )
-        self.lbl_ffmpeg_status.pack(side="left", padx=(0, 8))
+        card.pack(fill="x")
 
-        self.lbl_encoder_status = ctk.CTkLabel(
-            r_chips, text="⚡ 当前支持 CPU 优质编码",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color="#2563eb", fg_color="#eff6ff",
-            corner_radius=6, padx=10, pady=5
-        )
-        self.lbl_encoder_status.pack(side="left", padx=(0, 8))
-        self.lbl_gpu_status = self.lbl_encoder_status
-
-        self.lbl_rembg_status = ctk.CTkLabel(
-            r_chips, text="🎭 AI 人物自动抠图: 环境已集成",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color="#4b5563", fg_color="#f3f4f6",
-            corner_radius=6, padx=10, pady=5
-        )
-        self.lbl_rembg_status.pack(side="left")
-
-        # 并发线程数行
-        r_th = ctk.CTkFrame(env_box, fg_color="transparent")
-        r_th.pack(fill="x", padx=14, pady=(4, 12))
-
-        ctk.CTkLabel(r_th, text="最大下载并发线程数 (1~10):", width=180, anchor="w", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
-        self.combo_conc = ctk.CTkOptionMenu(r_th, values=["1", "2", "3", "5", "8", "10"], width=90, height=30, command=self._on_change_concurrency)
-        self.combo_conc.set(str(self.download_mgr.max_concurrency))
-        self.combo_conc.pack(side="left", padx=8)
-
-        ctk.CTkLabel(r_th, text="(建议 3~5 线程，兼顾带宽速度与防接口风控)", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED).pack(side="left")
-
-        # ---------------------------------------------------------------------
-        # 3. 短剧工作区与文件存储目录（统一单一设置，下载与资料同处归档）
-        # ---------------------------------------------------------------------
-        card_dir = ctk.CTkFrame(scroll_settings, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        card_dir.pack(fill="x", pady=(0, 10))
-
-        cd_hdr = ctk.CTkFrame(card_dir, fg_color="transparent")
-        cd_hdr.pack(fill="x", padx=16, pady=(16, 10))
+        # ----- Group 1: 下载与导出工作目录 -----
+        g_dir = ctk.CTkFrame(card, fg_color="transparent")
+        g_dir.pack(fill="x", padx=26, pady=(18, 15))
 
         ctk.CTkLabel(
-            cd_hdr, text="📁 短剧统一存储工作区与文件归档",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        ).pack(side="left")
+            g_dir, text="下载与导出目录",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w", pady=(0, 8))
 
-        dir_box = ctk.CTkFrame(card_dir, fg_color="#f9fafb", corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        dir_box.pack(fill="x", padx=16, pady=(0, 14))
+        folder_row = ctk.CTkFrame(g_dir, fg_color="transparent")
+        folder_row.pack(fill="x")
 
-        ctk.CTkLabel(
-            dir_box, text="短剧下载与导出资料统一保存目录:",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", padx=14, pady=(12, 4))
-
-        r_dir = ctk.CTkFrame(dir_box, fg_color="transparent")
-        r_dir.pack(fill="x", padx=14, pady=(0, 6))
-
-        self.set_entry_dir = ctk.CTkEntry(r_dir, height=34, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
+        self.set_entry_dir = ctk.CTkEntry(
+            folder_row, height=38, corner_radius=7,
+            fg_color=COLOR_CARD, border_width=1, border_color=COLOR_BORDER_STRONG,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+        )
         self.set_entry_dir.insert(0, self.default_download_dir)
         self.set_entry_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        self.set_entry_mat_dir = self.set_entry_dir  # 保持属性兼容，避免旧引用报错
+        self.set_entry_mat_dir = self.set_entry_dir
 
         ctk.CTkButton(
-            r_dir, text="📂 更改目录", width=95, height=34,
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            folder_row, text="📁 选择文件夹", width=110, height=38, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
             command=self._on_change_download_dir
         ).pack(side="left", padx=(0, 6))
 
         ctk.CTkButton(
-            r_dir, text="↗ 打开工作区", width=95, height=34,
-            fg_color="#ffffff", hover_color="#f9fafb", text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
+            folder_row, text="↗ 打开目录", width=92, height=38, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
             command=lambda: os.startfile(self.default_download_dir) if os.path.exists(self.default_download_dir) else None
         ).pack(side="left")
 
         ctk.CTkLabel(
-            dir_box,
-            text="💡 分集视频、导出的封面素材、文案资料及长片均保存在此目录下的对应短剧文件夹中，下载与资料统一管理。",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED
-        ).pack(anchor="w", padx=14, pady=(0, 12))
+            g_dir,
+            text="分集视频、导出的封面素材、文案资料及长片均保存在该目录下的对应短剧文件夹中。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(anchor="w", pady=(8, 0))
 
-        # 全局操作底栏
-        r_mat_acts = ctk.CTkFrame(card_dir, fg_color="transparent")
-        r_mat_acts.pack(fill="x", padx=16, pady=(0, 16))
+        ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=28)
+
+        # ----- Group 2: 最大并发下载数 (.preset-row 芯片选择) -----
+        g_conc = ctk.CTkFrame(card, fg_color="transparent")
+        g_conc.pack(fill="x", padx=26, pady=15)
+
+        ctk.CTkLabel(
+            g_conc, text="最大并发下载数",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w", pady=(0, 8))
+
+        conc_row = ctk.CTkFrame(g_conc, fg_color="transparent")
+        conc_row.pack(fill="x")
+
+        self.conc_chip_buttons: Dict[int, ctk.CTkButton] = {}
+        cur_c = int(getattr(self.download_mgr, "max_concurrency", 3))
+        for n in [1, 2, 3, 5, 8, 10]:
+            lbl_n = f"{n} 线程 (推荐)" if n == 3 else f"{n} 线程"
+            is_act = (n == cur_c)
+            cb = ctk.CTkButton(
+                conc_row, text=lbl_n, width=10, height=30, corner_radius=6,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal"),
+                fg_color=COLOR_ACCENT if is_act else COLOR_SIDEBAR,
+                hover_color=COLOR_ACCENT_HOVER if is_act else COLOR_SIDEBAR_HOVER,
+                text_color="#ffffff" if is_act else COLOR_TEXT_SUB,
+                command=lambda val=n: self._on_select_conc_chip(val)
+            )
+            cb.pack(side="left", padx=(0, 6))
+            self.conc_chip_buttons[n] = cb
+
+        # 仅用清晰的芯片组选择，内部保留 combo_conc 兼容对象但不占用视觉空间
+        self.combo_conc = ctk.CTkOptionMenu(
+            conc_row, values=["1", "2", "3", "5", "8", "10"], width=0, height=0,
+            command=self._on_change_concurrency
+        )
+        self.combo_conc.set(str(cur_c))
+
+        ctk.CTkLabel(
+            g_conc,
+            text="并发越高下载越快，但可能触发来源接口限流，建议选择 3 ~ 5 线程。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(anchor="w", pady=(8, 0))
+
+        ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=28)
+
+        # ----- Group 3: 本地处理引擎组件 (.proxy-status-row 风格圆点状态条) -----
+        g_env = ctk.CTkFrame(card, fg_color="transparent")
+        g_env.pack(fill="x", padx=26, pady=15)
+
+        ctk.CTkLabel(
+            g_env, text="核心处理引擎状态",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w", pady=(0, 8))
+
+        def _make_status_row(init_text: str):
+            r = ctk.CTkFrame(
+                g_env, fg_color=COLOR_BG, corner_radius=8,
+                border_width=1, border_color=COLOR_BORDER, height=34
+            )
+            r.pack(fill="x", pady=(0, 6))
+            r.pack_propagate(False)
+            dot = ctk.CTkFrame(r, width=9, height=9, corner_radius=5, fg_color=COLOR_TEXT_MUTED)
+            dot.pack(side="left", padx=(14, 10))
+            lbl = ctk.CTkLabel(
+                r, text=init_text,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+                text_color=COLOR_TEXT_SUB, anchor="w"
+            )
+            lbl.pack(side="left", fill="x", expand=True)
+            return dot, lbl
+
+        self.dot_ffmpeg, self.lbl_ffmpeg_status = _make_status_row("FFmpeg 独立引擎: 探测中...")
+        self.dot_encoder, self.lbl_encoder_status = _make_status_row("硬件加速编码器: 探测中...")
+        self.lbl_gpu_status = self.lbl_encoder_status
+        self.dot_rembg, self.lbl_rembg_status = _make_status_row("AI 人物自动抠图: 检测本地模型中...")
+
+        ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=28)
+
+        # ----- Group 4: AI 生图接口配置 (双列简洁布局 + 测试反馈) -----
+        g_ai = ctk.CTkFrame(card, fg_color="transparent")
+        g_ai.pack(fill="x", padx=26, pady=15)
+
+        ctk.CTkLabel(
+            g_ai, text="AI 生图模型配置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            g_ai,
+            text="支持标准 OpenAI 协议生图网关及官方 API；保存后可在「爆款封面工坊」一键调用生图。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(anchor="w", pady=(2, 12))
+
+        grid_f = ctk.CTkFrame(g_ai, fg_color="transparent")
+        grid_f.pack(fill="x")
+        grid_f.grid_columnconfigure((0, 1), weight=1)
+
+        c_left = ctk.CTkFrame(grid_f, fg_color="transparent")
+        c_left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+
+        ctk.CTkLabel(c_left, text="生图服务商", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
+        provider_names = [v["name"] for v in DEFAULT_PROVIDERS.values()]
+        cur_p_key = self.ai_cfg.get("provider", "custom")
+        cur_p_name = DEFAULT_PROVIDERS.get(cur_p_key, DEFAULT_PROVIDERS["custom"])["name"]
+        self.combo_ai_provider = ctk.CTkOptionMenu(
+            c_left, values=provider_names, height=36, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            command=self._on_change_ai_provider
+        )
+        self.combo_ai_provider.set(cur_p_name)
+        self.combo_ai_provider.pack(fill="x", pady=(0, 10))
+
+        ctk.CTkLabel(c_left, text="接口 Base URL", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
+        self.entry_ai_base_url = ctk.CTkEntry(c_left, height=36, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_ai_base_url.insert(0, self.ai_cfg.get("base_url", "https://api.openai.com/v1"))
+        self.entry_ai_base_url.pack(fill="x")
+
+        c_right = ctk.CTkFrame(grid_f, fg_color="transparent")
+        c_right.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+
+        ctk.CTkLabel(c_right, text="生图模型 Model", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
+        self.entry_ai_model = ctk.CTkEntry(c_right, height=36, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12), placeholder_text="dall-e-3")
+        self.entry_ai_model.insert(0, self.ai_cfg.get("model", "dall-e-3"))
+        self.entry_ai_model.pack(fill="x", pady=(0, 10))
+
+        ctk.CTkLabel(c_right, text="API Key 密钥", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
+        r_key_box = ctk.CTkFrame(c_right, fg_color="transparent")
+        r_key_box.pack(fill="x")
+
+        self.entry_ai_key = ctk.CTkEntry(r_key_box, height=36, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12), show="*", placeholder_text="sk-...")
+        self.entry_ai_key.insert(0, self.ai_cfg.get("api_key", ""))
+        self.entry_ai_key.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        self.btn_toggle_ai_key = ctk.CTkButton(
+            r_key_box, text="👁️ 显示", width=72, height=36, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_toggle_show_ai_key
+        )
+        self.btn_toggle_ai_key.pack(side="left")
+
+        ai_test_row = ctk.CTkFrame(g_ai, fg_color="transparent")
+        ai_test_row.pack(fill="x", pady=(12, 0))
+
+        self.btn_test_ai = ctk.CTkButton(
+            ai_test_row, text="⚡ 测试 AI 连通性", height=32, width=128, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_test_ai_connection
+        )
+        self.btn_test_ai.pack(side="left", padx=(0, 10))
+
+        self.lbl_ai_test_result = ctk.CTkLabel(
+            ai_test_row, text="",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        )
+        self.lbl_ai_test_result.pack(side="left", fill="x", expand=True)
+
+        ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=28)
+
+        # ----- Group 5: 配置文件位置与账号管理 -----
+        g_cfg = ctk.CTkFrame(card, fg_color="transparent")
+        g_cfg.pack(fill="x", padx=26, pady=15)
+
+        ctk.CTkLabel(
+            g_cfg, text="配置文件位置与账号授权",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w", pady=(0, 6))
+
+        cfg_dir_path = get_user_data_dir()
+        cfg_row = ctk.CTkFrame(
+            g_cfg, fg_color=COLOR_BG, corner_radius=8,
+            border_width=1, border_color=COLOR_BORDER
+        )
+        cfg_row.pack(fill="x", pady=(0, 6))
+
+        ctk.CTkLabel(
+            cfg_row, text=cfg_dir_path,
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=COLOR_TEXT_SUB, anchor="w"
+        ).pack(side="left", fill="x", expand=True, padx=12, pady=8)
 
         ctk.CTkButton(
-            r_mat_acts, text="💾 保存全局常规设置", height=34,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
+            cfg_row, text="打开配置目录", width=96, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=lambda p=cfg_dir_path: os.startfile(p) if os.path.exists(p) else None
+        ).pack(side="right", padx=(4, 8), pady=5)
+
+        ctk.CTkButton(
+            cfg_row, text="🌐 红果账号管理", width=110, height=28, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._show_hongguo_auth_dialog
+        ).pack(side="right", padx=4, pady=5)
+
+        ctk.CTkLabel(
+            g_cfg,
+            text="所有设置、下载历史与 AI 密钥均独立持久化保存在用户配置目录，升级或重装不丢失。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(anchor="w")
+
+        ctk.CTkFrame(card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=28)
+
+        # ----- Bottom Footer (.settings-footer 统一保存栏) -----
+        footer = ctk.CTkFrame(card, fg_color="transparent")
+        footer.pack(fill="x", padx=26, pady=(14, 18))
+
+        self.lbl_settings_status = ctk.CTkLabel(
+            footer, text="修改配置后点击右侧保存全部设置",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED
+        )
+        self.lbl_settings_status.pack(side="left")
+
+        ctk.CTkButton(
+            footer, text="保存设置", width=124, height=38, corner_radius=8,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_save_app_settings_btn
         ).pack(side="right")
+
+    def _update_conc_chips_visual(self, active_c: int):
+        if not hasattr(self, "conc_chip_buttons"):
+            return
+        for n, btn in self.conc_chip_buttons.items():
+            is_act = (n == active_c)
+            btn.configure(
+                fg_color=COLOR_ACCENT if is_act else COLOR_SIDEBAR,
+                hover_color=COLOR_ACCENT_HOVER if is_act else COLOR_SIDEBAR_HOVER,
+                text_color="#ffffff" if is_act else COLOR_TEXT_SUB,
+                font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold" if is_act else "normal")
+            )
+
+    def _on_select_conc_chip(self, c: int):
+        self.download_mgr.set_max_concurrency(c)
+        self._update_conc_chips_visual(c)
+        if hasattr(self, "combo_conc"):
+            self.combo_conc.set(str(c))
+        if hasattr(self, "combo_dl_conc"):
+            val_map = {1: "1 线程", 2: "2 线程", 3: "3 线程 (推荐)", 5: "5 线程", 8: "8 线程"}
+            self.combo_dl_conc.set(val_map.get(c, f"{c} 线程"))
+        if hasattr(self, "dash_card_active"):
+            stats = self.download_mgr.get_stats()
+            self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency}")
+        self._save_app_settings()
 
     def _on_change_ai_provider(self, choice_name: str):
         for k, v in DEFAULT_PROVIDERS.items():
@@ -6488,7 +7053,7 @@ class CPMovieApp(ctk.CTk):
         mod = self.entry_ai_model.get().strip()
 
         if not key:
-            self.lbl_ai_test_result.configure(text="⚠️ 请先填写 API Key！", text_color="#f59e0b")
+            self.lbl_ai_test_result.configure(text="⚠️ 请先填写 API Key！", text_color=COLOR_WARNING)
             return
 
         self.btn_test_ai.configure(state="disabled", text="⏳ 正在探测连通性...")
@@ -6502,12 +7067,14 @@ class CPMovieApp(ctk.CTk):
                     self.lbl_ai_test_result.configure(text=msg, text_color=COLOR_SUCCESS)
                     self.show_toast(msg)
                 else:
-                    self.lbl_ai_test_result.configure(text=msg, text_color="#ef4444")
+                    self.lbl_ai_test_result.configure(text=msg, text_color=COLOR_DANGER)
             self.safe_after(_update)
 
         threading.Thread(target=_task, daemon=True).start()
 
-    def _on_save_ai_settings(self):
+    def _save_ai_settings_quiet(self) -> bool:
+        if not hasattr(self, "combo_ai_provider"):
+            return True
         p_name = self.combo_ai_provider.get()
         p_key = "custom"
         for k, v in DEFAULT_PROVIDERS.items():
@@ -6528,10 +7095,14 @@ class CPMovieApp(ctk.CTk):
         }
         ok = AIService.save_settings(cfg)
         self.ai_cfg = cfg
+        if ok and hasattr(self, "lbl_thumb_ai_status"):
+            self._update_thumb_ai_status_label()
+        return ok
+
+    def _on_save_ai_settings(self):
+        ok = self._save_ai_settings_quiet()
         if ok:
             self.show_toast("✅ AI 生图配置已成功保存！可在封面工坊立即使用")
-            if hasattr(self, "lbl_thumb_ai_status"):
-                self._update_thumb_ai_status_label()
         else:
             messagebox.showerror("保存失败", "写入 AI 配置文件失败！")
 
@@ -6539,14 +7110,7 @@ class CPMovieApp(ctk.CTk):
         """系统设置页面并发切换回调"""
         try:
             c = int(val.strip())
-            self.download_mgr.set_max_concurrency(c)
-            if hasattr(self, "combo_dl_conc"):
-                val_map = {1: "1 线程", 2: "2 线程", 3: "3 线程 (推荐)", 5: "5 线程 (高速)", 8: "8 线程 (多开)"}
-                self.combo_dl_conc.set(val_map.get(c, f"{c} 线程"))
-            if hasattr(self, "dash_card_active"):
-                stats = self.download_mgr.get_stats()
-                self.dash_card_active.configure(text=f"{stats['downloading']} / {self.download_mgr.max_concurrency} 线程")
-            self._save_app_settings()
+            self._on_select_conc_chip(c)
         except Exception:
             pass
 
@@ -6568,10 +7132,12 @@ class CPMovieApp(ctk.CTk):
                 self.set_entry_mat_dir.delete(0, "end")
                 self.set_entry_mat_dir.insert(0, f)
             self._save_app_settings()
-            self.show_toast(f"✅ 统一工作区目录已更新为: {f}")
+            if hasattr(self, "lbl_settings_status"):
+                self.lbl_settings_status.configure(text="✓ 已更新下载目录并保存", text_color=COLOR_SUCCESS)
+            self.show_toast(f"✅ 工作区目录已更新为: {f}")
 
     def _on_save_app_settings_btn(self):
-        """用户主动点击【保存常规设置】按钮"""
+        """统一保存全局常规设置 + AI 模型配置"""
         if hasattr(self, "set_entry_dir"):
             d = self.set_entry_dir.get().strip()
             if d:
@@ -6584,7 +7150,13 @@ class CPMovieApp(ctk.CTk):
                 except Exception:
                     pass
         self._save_app_settings()
-        self.show_toast("✅ 统一短剧工作区与配置已永久保存！")
+        ai_ok = self._save_ai_settings_quiet()
+        if hasattr(self, "lbl_settings_status"):
+            self.lbl_settings_status.configure(
+                text="✓ 设置已全部保存并即时生效" if ai_ok else "⚠️ 常规设置已保存，AI配置写入失败",
+                text_color=COLOR_SUCCESS if ai_ok else COLOR_WARNING
+            )
+        self.show_toast("✅ 全部设置与 AI 配置已保存！")
 
     def _auto_ensure_hongguo_auth(self):
         """全自动在启动时静默获取并激活最新官方授权凭据，用户完全无需手动操作"""
@@ -6599,39 +7171,41 @@ class CPMovieApp(ctk.CTk):
 
     def _check_system_env(self):
         if os.path.exists(FFMPEG_PATH):
-            txt = f"✅ FFmpeg 独立引擎已集成 ({os.path.basename(FFMPEG_PATH)})"
+            txt = f"FFmpeg 独立引擎已就绪 ({os.path.basename(FFMPEG_PATH)})"
             col = COLOR_SUCCESS
-            side_txt = "✅ FFmpeg 引擎已就绪"
+            side_txt = "● FFmpeg 引擎就绪"
         else:
-            txt = f"⚠️ 未在内置 bin 检测到，使用系统命令: {FFMPEG_PATH}"
-            col = "#f59e0b"
-            side_txt = "⚠️ FFmpeg 系统兼容模式"
+            txt = f"使用系统环境变量命令 ({FFMPEG_PATH})"
+            col = COLOR_WARNING
+            side_txt = "● FFmpeg 兼容模式"
 
         self.safe_after(lambda: [
             self.lbl_ffmpeg_status.configure(text=txt, text_color=col),
-            self.lbl_side_engine.configure(text=side_txt)
+            self.dot_ffmpeg.configure(fg_color=col) if hasattr(self, "dot_ffmpeg") else None,
+            self.lbl_side_engine.configure(text=side_txt, text_color=col)
         ])
 
         try:
             encoders = self.merger.check_hardware_encoders()
             if any("nvenc" in e for e in encoders):
-                gpu_txt = "✅ 检测到 NVIDIA NVENC 显卡硬件加速（支持秒级硬件转码）"
+                gpu_txt = "检测到 NVIDIA NVENC 硬件加速（支持秒级硬件转码）"
                 gpu_side = "⚡ NVIDIA 硬件加速"
                 gpu_col = COLOR_SUCCESS
             elif any("qsv" in e for e in encoders):
-                gpu_txt = "✅ 检测到 Intel QSV 核显硬件加速"
+                gpu_txt = "检测到 Intel QSV 核显硬件加速"
                 gpu_side = "⚡ Intel QSV 加速"
                 gpu_col = COLOR_SUCCESS
             elif any("amf" in e for e in encoders):
-                gpu_txt = "✅ 检测到 AMD AMF 显卡硬件加速"
+                gpu_txt = "检测到 AMD AMF 显卡硬件加速"
                 gpu_side = "⚡ AMD AMF 加速"
                 gpu_col = COLOR_SUCCESS
             else:
-                gpu_txt = "ℹ️ 当前支持 CPU 优质编码"
+                gpu_txt = "当前使用 CPU 软件优质编码（未检测到独立显卡编码器）"
                 gpu_side = "⚡ CPU 优质编码"
-                gpu_col = COLOR_TEXT_MUTED
+                gpu_col = COLOR_TEXT_SUB
             self.safe_after(lambda: [
                 self.lbl_gpu_status.configure(text=gpu_txt, text_color=gpu_col),
+                self.dot_encoder.configure(fg_color=gpu_col) if hasattr(self, "dot_encoder") else None,
                 self.lbl_side_gpu.configure(text=gpu_side)
             ])
         except Exception:
@@ -6639,10 +7213,15 @@ class CPMovieApp(ctk.CTk):
 
         try:
             import rembg
-            self.safe_after(lambda: self.lbl_rembg_status.configure(text="✅ rembg 本地深度学习 AI 抠图模型已就绪", text_color=COLOR_SUCCESS))
+            self.safe_after(lambda: [
+                self.lbl_rembg_status.configure(text="rembg 本地深度学习 AI 抠图模型已就绪", text_color=COLOR_SUCCESS),
+                self.dot_rembg.configure(fg_color=COLOR_SUCCESS) if hasattr(self, "dot_rembg") else None,
+            ])
         except Exception:
-            self.safe_after(lambda: self.lbl_rembg_status.configure(text="⚠️ rembg 库未导入，无法使用自动抠图", text_color="#f59e0b"))
-
+            self.safe_after(lambda: [
+                self.lbl_rembg_status.configure(text="rembg 库未加载（将自动使用电影级自然羽化）", text_color=COLOR_WARNING),
+                self.dot_rembg.configure(fg_color=COLOR_WARNING) if hasattr(self, "dot_rembg") else None,
+            ])
 def main():
     app = CPMovieApp()
     app.mainloop()
