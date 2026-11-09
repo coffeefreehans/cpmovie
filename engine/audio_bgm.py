@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 import re
@@ -6,7 +7,7 @@ import json
 import shutil
 import threading
 import subprocess
-from typing import Optional, Callable, Dict, Any
+from typing import Optional, Callable, Dict, Any, List, Tuple
 
 import numpy as np
 import requests
@@ -36,6 +37,25 @@ MDX_CHUNK_SIZE = MDX_HOP_LENGTH * (MDX_DIM_T - 1)  # 261120
 MDX_GEN_SIZE = MDX_CHUNK_SIZE - 2 * MDX_TRIM       # 253440
 MDX_XFADE = 1024
 MDX_STEP = MDX_GEN_SIZE - MDX_XFADE                # 252416
+
+BGM_VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".flv", ".ts", ".webm", ".avi", ".m4v"}
+BGM_AUDIO_EXTS = {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"}
+BGM_MEDIA_EXTS = BGM_VIDEO_EXTS | BGM_AUDIO_EXTS
+
+
+def suggest_bgm_output_path(
+    input_path: str,
+    mode: str = "remove",
+    output_dir: Optional[str] = None,
+) -> str:
+    """生成不会覆盖原片的默认输出路径（保留扩展名并附加 _去音乐 / _换音乐 后缀）"""
+    suffix = "_换音乐" if mode == "replace" else "_去音乐"
+    in_abs = os.path.abspath(input_path)
+    target_dir = os.path.abspath(output_dir.strip()) if (output_dir and output_dir.strip()) else os.path.dirname(in_abs)
+    stem, ext = os.path.splitext(os.path.basename(in_abs))
+    stem = re.sub(r"_(?:去音乐|换音乐)$", "", stem)
+    ext = ext or ".mp4"
+    return os.path.join(target_dir, f"{stem}{suffix}{ext}")
 
 
 def get_vocal_model_dir() -> str:
@@ -191,7 +211,7 @@ def _get_mdx_session(model_path: str) -> ort.InferenceSession:
             return _ORT_SESSION
         so = ort.SessionOptions()
         cpu_cnt = os.cpu_count() or 4
-        so.intra_op_num_threads = max(2, min(4, cpu_cnt))
+        so.intra_op_num_threads = max(2, min(6, (cpu_cnt // 2) if cpu_cnt >= 8 else cpu_cnt))
         so.inter_op_num_threads = 1
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         so.log_severity_level = 3
@@ -268,13 +288,15 @@ class AudioBGMProcessor:
 
     def __init__(self):
         self.is_cancelled = False
+        self._cancel_lock = threading.Lock()
         self.last_error = ""
         self._decode_proc: Optional[subprocess.Popen] = None
         self._mux_proc: Optional[subprocess.Popen] = None
         self._stft = NumpyMDXSTFT()
 
     def cancel(self):
-        self.is_cancelled = True
+        with self._cancel_lock:
+            self.is_cancelled = True
         for proc in (self._decode_proc, self._mux_proc):
             if proc is not None:
                 try:
@@ -439,9 +461,15 @@ class AudioBGMProcessor:
         normalize_audio: bool = False,
         progress_callback: Optional[Callable[[float, str], None]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        _reset_cancel: bool = True,
     ) -> bool:
         """处理单个视频或音频文件的背景音乐消除或替换，支持实时进度回调与中途取消。"""
-        self.is_cancelled = False
+        if _reset_cancel:
+            with self._cancel_lock:
+                self.is_cancelled = False
+        elif self.is_cancelled:
+            self.last_error = "任务已取消"
+            return False
         self.last_error = ""
         self._decode_proc = None
         self._mux_proc = None
@@ -810,6 +838,23 @@ class AudioBGMProcessor:
             self.last_error = f"{e}\n{err_extra}".strip() if err_extra else str(e)
             _log(f"[异常] 处理失败: {self.last_error}")
             return False
+        finally:
+            self._close_proc_pipes(self._decode_proc)
+            self._close_proc_pipes(self._mux_proc)
+            self._decode_proc = None
+            self._mux_proc = None
+
+    @staticmethod
+    def _close_proc_pipes(prc: Optional[subprocess.Popen]):
+        if prc is None:
+            return
+        for stream_attr in ("stdin", "stdout", "stderr"):
+            st = getattr(prc, stream_attr, None)
+            if st is not None:
+                try:
+                    st.close()
+                except Exception:
+                    pass
 
     def _run_direct_ffmpeg_pipeline(
         self,
@@ -874,32 +919,264 @@ class AudioBGMProcessor:
         )
         time_pat = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
         err_lines = []
-        for line in self._mux_proc.stdout:
+        try:
+            for line in self._mux_proc.stdout:
+                if self.is_cancelled:
+                    break
+                ls = line.strip()
+                if ls:
+                    err_lines.append(ls)
+                    if len(err_lines) > 30:
+                        err_lines.pop(0)
+                m = time_pat.search(ls)
+                if m and duration > 0:
+                    hh, mm, ss = m.groups()
+                    cur = int(hh) * 3600 + int(mm) * 60 + float(ss)
+                    pct = min(0.98, cur / duration)
+                    _prog(pct, f"已处理: {self._fmt_dur(cur)} / {self._fmt_dur(duration)}")
+
             if self.is_cancelled:
+                self.cancel()
+                try:
+                    self._mux_proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    try:
+                        self._mux_proc.kill()
+                        self._mux_proc.wait(timeout=2)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+                self.last_error = "用户已取消任务"
+                return False
+
+            self._mux_proc.wait()
+            if self._mux_proc.returncode != 0 or not os.path.exists(temp_output) or os.path.getsize(temp_output) < 512:
+                self.last_error = "\n".join(err_lines[-15:]) or f"FFmpeg 退出码: {self._mux_proc.returncode}"
+                _log(f"[错误] {self.last_error}")
+                return False
+
+            os.replace(temp_output, final_output)
+            _prog(1.0, "处理完成！")
+            _log(f"[成功] 输出保存至: {final_output}")
+            return True
+        except Exception as e:
+            self.last_error = str(e)
+            _log(f"[异常] 快速处理失败: {self.last_error}")
+            return False
+        finally:
+            self._close_proc_pipes(self._mux_proc)
+            self._mux_proc = None
+
+    @staticmethod
+    def plan_batch_outputs(
+        input_files: List[str],
+        mode: str = "remove",
+        output_dir: Optional[str] = None,
+    ) -> List[Tuple[str, str]]:
+        """为批量队列生成安全且互不冲突的 (输入路径, 输出路径) 对列表。"""
+        planned: List[Tuple[str, str]] = []
+        seen_out: set = set()
+        for raw_in in input_files:
+            in_abs = os.path.abspath(raw_in)
+            cand = suggest_bgm_output_path(in_abs, mode=mode, output_dir=output_dir)
+            norm_c = os.path.normcase(os.path.abspath(cand))
+            if norm_c in seen_out:
+                d = os.path.dirname(cand)
+                stem, ext = os.path.splitext(os.path.basename(cand))
+                idx = 2
+                while True:
+                    cand_n = os.path.join(d, f"{stem}_{idx}{ext}")
+                    norm_n = os.path.normcase(os.path.abspath(cand_n))
+                    if norm_n not in seen_out:
+                        cand = cand_n
+                        norm_c = norm_n
+                        break
+                    idx += 1
+            seen_out.add(norm_c)
+            planned.append((in_abs, cand))
+        return planned
+
+    def process_batch(
+        self,
+        items: List[Tuple[str, str]],
+        mode: str = "remove",
+        engine: str = "ai",
+        remove_orig_bgm: bool = True,
+        bgm_audio_path: Optional[str] = None,
+        vocal_volume: float = 1.0,
+        bgm_volume: float = 0.22,
+        fade_out_sec: float = 2.0,
+        normalize_audio: bool = False,
+        skip_existing: bool = False,
+        item_start_callback: Optional[Callable[[int, int, str, str], None]] = None,
+        item_progress_callback: Optional[Callable[[int, int, float, float, str], None]] = None,
+        item_done_callback: Optional[Callable[[int, int, str, str, str, str], None]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """顺序流式批量处理队列，自动复用 AI 模型会话、支持断点跳过、单集失败隔离与中途安全取消。"""
+        with self._cancel_lock:
+            self.is_cancelled = False
+        self.last_error = ""
+        t0 = time.time()
+
+        total = len(items)
+        succeeded: List[Tuple[str, str]] = []
+        skipped: List[Tuple[str, str]] = []
+        failed: List[Tuple[str, str]] = []
+
+        def _log(msg: str):
+            if log_callback:
+                try:
+                    log_callback(msg)
+                except Exception:
+                    pass
+
+        if total == 0:
+            return {"total": 0, "succeeded": [], "skipped": [], "failed": [], "cancelled": False, "elapsed": 0.0}
+
+        if mode == "replace" and (not bgm_audio_path or not os.path.exists(bgm_audio_path)):
+            err_m = "替换背景音乐模式下必须选择有效的新背景音乐文件！"
+            self.last_error = err_m
+            _log(f"[错误] {err_m}")
+            for i, (in_p, out_p) in enumerate(items):
+                failed.append((in_p, err_m))
+                if item_done_callback:
+                    try:
+                        item_done_callback(i, total, "failed", in_p, out_p, err_m)
+                    except Exception:
+                        pass
+            return {"total": total, "succeeded": [], "skipped": [], "failed": failed, "cancelled": False, "elapsed": 0.0}
+
+        _log(f"[批量] 启动队列处理，共 {total} 个文件 | 模式={'替换背景音乐' if mode == 'replace' else '消除背景音乐'} | 引擎={engine.upper()}")
+
+        active_engine = engine
+        need_ai = (active_engine == "ai") and (mode == "remove" or (mode == "replace" and remove_orig_bgm))
+        if need_ai and not find_vocal_model_path():
+            has_pending = any(
+                not (
+                    skip_existing
+                    and os.path.normcase(os.path.abspath(ri)) != os.path.normcase(os.path.abspath(ro))
+                    and os.path.isfile(ro)
+                    and os.path.getsize(ro) >= 512
+                )
+                for ri, ro in items
+            )
+            if has_pending:
+                try:
+                    download_vocal_model(
+                        progress_callback=(
+                            (lambda p, m: item_progress_callback(0, total, p, p * 0.05, m))
+                            if item_progress_callback else None
+                        ),
+                        cancel_check=lambda: self.is_cancelled,
+                    )
+                except Exception as dl_ex:
+                    if self.is_cancelled:
+                        return {"total": total, "succeeded": [], "skipped": [], "failed": [], "cancelled": True, "elapsed": time.time() - t0}
+                    _log(f"[警告] AI 人声分离模型不可用 ({dl_ex})，本批次自动切换为极速离线语音滤波模式...")
+                    active_engine = "fast"
+
+        for idx, (raw_in, raw_out) in enumerate(items):
+            if self.is_cancelled:
+                _log(f"[批量] 用户已取消，终止剩余 {total - idx} 个任务")
                 break
-            ls = line.strip()
-            if ls:
-                err_lines.append(ls)
-                if len(err_lines) > 30:
-                    err_lines.pop(0)
-            m = time_pat.search(ls)
-            if m and duration > 0:
-                hh, mm, ss = m.groups()
-                cur = int(hh) * 3600 + int(mm) * 60 + float(ss)
-                pct = min(0.98, cur / duration)
-                _prog(pct, f"已处理: {self._fmt_dur(cur)} / {self._fmt_dur(duration)}")
 
-        self._mux_proc.wait()
-        if self.is_cancelled:
-            self.last_error = "用户已取消任务"
-            return False
+            in_p = os.path.abspath(raw_in)
+            out_p = os.path.abspath(raw_out)
 
-        if self._mux_proc.returncode != 0 or not os.path.exists(temp_output) or os.path.getsize(temp_output) < 512:
-            self.last_error = "\n".join(err_lines[-15:]) or f"FFmpeg 退出码: {self._mux_proc.returncode}"
-            _log(f"[错误] {self.last_error}")
-            return False
+            if item_start_callback:
+                try:
+                    item_start_callback(idx, total, in_p, out_p)
+                except Exception:
+                    pass
 
-        os.replace(temp_output, final_output)
-        _prog(1.0, "处理完成！")
-        _log(f"[成功] 输出保存至: {final_output}")
-        return True
+            if (
+                skip_existing
+                and os.path.normcase(in_p) != os.path.normcase(out_p)
+                and os.path.isfile(out_p)
+                and os.path.getsize(out_p) >= 512
+            ):
+                msg_skip = "已跳过 (目标文件已存在)"
+                skipped.append((in_p, out_p))
+                _log(f"[跳过 {idx + 1}/{total}] {os.path.basename(in_p)} -> 目标已存在 ({os.path.basename(out_p)})")
+                if item_progress_callback:
+                    try:
+                        item_progress_callback(idx, total, 1.0, (idx + 1.0) / float(total), f"⏭ [{idx + 1}/{total}] 已跳过: {os.path.basename(in_p)}")
+                    except Exception:
+                        pass
+                if item_done_callback:
+                    try:
+                        item_done_callback(idx, total, "skipped", in_p, out_p, msg_skip)
+                    except Exception:
+                        pass
+                continue
+
+            _log(f"──▶ [第 {idx + 1}/{total} 项] {os.path.basename(in_p)} -> {out_p}")
+
+            def _item_prog(p: float, msg: str, _idx=idx):
+                ip = max(0.0, min(1.0, float(p)))
+                overall = (_idx + ip) / float(total)
+                if item_progress_callback:
+                    try:
+                        item_progress_callback(_idx, total, ip, overall, msg)
+                    except Exception:
+                        pass
+
+            ok = self.process_video(
+                input_video=in_p,
+                output_video=out_p,
+                mode=mode,
+                engine=active_engine,
+                remove_orig_bgm=remove_orig_bgm,
+                bgm_audio_path=bgm_audio_path,
+                vocal_volume=vocal_volume,
+                bgm_volume=bgm_volume,
+                fade_out_sec=fade_out_sec,
+                normalize_audio=normalize_audio,
+                progress_callback=_item_prog,
+                log_callback=_log,
+                _reset_cancel=False,
+            )
+
+            if self.is_cancelled:
+                if item_done_callback:
+                    try:
+                        item_done_callback(idx, total, "cancelled", in_p, out_p, "用户已取消任务")
+                    except Exception:
+                        pass
+                break
+
+            if ok and os.path.exists(out_p):
+                succeeded.append((in_p, out_p))
+                if item_done_callback:
+                    try:
+                        item_done_callback(idx, total, "completed", in_p, out_p, "处理完成")
+                    except Exception:
+                        pass
+            else:
+                err_txt = self.last_error or "未知处理错误"
+                failed.append((in_p, err_txt))
+                _log(f"[失败 {idx + 1}/{total}] {os.path.basename(in_p)}: {err_txt}")
+                if item_done_callback:
+                    try:
+                        item_done_callback(idx, total, "failed", in_p, out_p, err_txt)
+                    except Exception:
+                        pass
+
+            if (idx + 1) % 5 == 0:
+                gc.collect()
+
+        elapsed = time.time() - t0
+        _log(
+            f"[批量汇总] 耗时 {elapsed:.1f}s | 成功 {len(succeeded)} · 跳过 {len(skipped)} · 失败 {len(failed)}"
+            + (" (用户中途取消)" if self.is_cancelled else "")
+        )
+        return {
+            "total": total,
+            "succeeded": succeeded,
+            "skipped": skipped,
+            "failed": failed,
+            "cancelled": bool(self.is_cancelled),
+            "elapsed": elapsed,
+        }

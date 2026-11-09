@@ -27,7 +27,10 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 from engine.ffmpeg_mgr import FFmpegMerger, MediaInfo, FFMPEG_PATH, FFPROBE_PATH, natural_sort_key
-from engine.audio_bgm import AudioBGMProcessor, is_vocal_model_ready, download_vocal_model, probe_media_streams
+from engine.audio_bgm import (
+    AudioBGMProcessor, is_vocal_model_ready, download_vocal_model,
+    probe_media_streams, suggest_bgm_output_path, BGM_MEDIA_EXTS
+)
 from engine.ai_service import AIService, DEFAULT_PROVIDERS, GENRE_PROMPTS
 from engine.thumbnail_gen import ThumbnailGenerator
 from engine.seo_gen import SEOGenerator
@@ -282,6 +285,7 @@ class CPMovieApp(ctk.CTk):
         self.is_bgm_processing = False
         self.is_downloading_bgm_model = False
         self.last_bgm_output: str = ""
+        self.bgm_queue: List[Dict[str, Any]] = []
         self.char_img_obj: Optional[Image.Image] = None
         self.current_thumbnail: Optional[Image.Image] = None
         self.current_page = "library"
@@ -4249,7 +4253,7 @@ class CPMovieApp(ctk.CTk):
                 os.startfile(self.default_download_dir)
 
     # =========================================================================
-    # 模块 3.5: 背景音乐处理 (AI 消除原片背景音乐 / 替换为无版权配乐 · 防 YouTube 版权识别)
+    # 模块 3.5: 背景音乐处理 (支持单集/批量队列 · AI 消除原片背景音乐 / 替换为无版权配乐)
     # =========================================================================
     def _init_page_bgm(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
@@ -4257,7 +4261,7 @@ class CPMovieApp(ctk.CTk):
 
         # 1. 页面大标题头部 (.page-header)
         header = ctk.CTkFrame(page, fg_color="transparent")
-        header.pack(fill="x", pady=(0, 12))
+        header.pack(fill="x", pady=(0, 10))
 
         hdr_left = ctk.CTkFrame(header, fg_color="transparent")
         hdr_left.pack(side="left", anchor="w")
@@ -4269,10 +4273,10 @@ class CPMovieApp(ctk.CTk):
         ).pack(anchor="w")
 
         ctk.CTkLabel(
-            hdr_left, text="AI 深度分离人声与伴奏，支持一键消除原片背景音乐（保留对白与字幕），或替换为无版权配乐。",
+            hdr_left, text="支持单集与批量队列处理；AI 深度分离人声与伴奏，一键消除原片背景音乐或替换为无版权配乐。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             text_color=COLOR_TEXT_SUB, anchor="w"
-        ).pack(anchor="w", pady=(3, 0))
+        ).pack(anchor="w", pady=(2, 0))
 
         hdr_right = ctk.CTkFrame(header, fg_color="transparent")
         hdr_right.pack(side="right", anchor="s")
@@ -4294,47 +4298,66 @@ class CPMovieApp(ctk.CTk):
         )
         self.btn_bgm_model_dl.pack(side="left")
 
-        # 2. 暖石色输入上下文条 (.dm-queue-bar)
+        # 2. 暖石色批量输入上下文工具栏 (.dm-queue-bar)
         ctx_bar = ctk.CTkFrame(page, fg_color=COLOR_CARD_INNER, corner_radius=9, border_width=1, border_color=COLOR_BORDER)
-        ctx_bar.pack(fill="x", pady=(0, 12))
+        ctx_bar.pack(fill="x", pady=(0, 10))
 
         tb_in = ctk.CTkFrame(ctx_bar, fg_color="transparent")
-        tb_in.pack(fill="x", padx=14, pady=9)
+        tb_in.pack(fill="x", padx=14, pady=8)
 
         ctk.CTkLabel(tb_in, text="●", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_ACCENT).pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(tb_in, text="待处理视频:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(tb_in, text="处理队列:", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 8))
 
-        self.entry_bgm_input = ctk.CTkEntry(
-            tb_in, height=32, corner_radius=7,
-            placeholder_text="选择本地 MP4 / MKV / MOV 长片或单集，或直接载入刚拼接完成的长片...",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        self.lbl_bgm_queue_summary = ctk.CTkLabel(
+            tb_in, text="暂未添加待处理文件",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_TEXT_SUB, fg_color=COLOR_CARD,
+            corner_radius=6, padx=10, pady=4
         )
-        self.entry_bgm_input.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        self.entry_bgm_input.bind("<Return>", lambda e: self._on_bgm_input_edited())
-        self.entry_bgm_input.bind("<FocusOut>", lambda e: self._on_bgm_input_edited())
+        self.lbl_bgm_queue_summary.pack(side="left")
 
-        ctk.CTkButton(
-            tb_in, text="🎬 载入最近长片", width=116, height=32, corner_radius=7,
+        self.btn_bgm_clear = ctk.CTkButton(
+            tb_in, text="🧹 清空", width=66, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_bgm_clear_queue
+        )
+        self.btn_bgm_clear.pack(side="right", padx=(6, 0))
+
+        self.btn_bgm_load_latest = ctk.CTkButton(
+            tb_in, text="🎬 载入最近长片", width=114, height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER,
             command=self._on_bgm_load_latest_merged
-        ).pack(side="right", padx=(6, 0))
+        )
+        self.btn_bgm_load_latest.pack(side="right", padx=(6, 0))
 
-        ctk.CTkButton(
-            tb_in, text="📂 选择视频/音频", width=124, height=32, corner_radius=7,
+        self.btn_bgm_add_folder = ctk.CTkButton(
+            tb_in, text="📁 导入文件夹", width=106, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_bgm_import_folder
+        )
+        self.btn_bgm_add_folder.pack(side="right", padx=(6, 0))
+
+        self.btn_bgm_add_files = ctk.CTkButton(
+            tb_in, text="➕ 添加文件(多选)", width=126, height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
-            command=self._on_bgm_browse_input
-        ).pack(side="right")
+            command=self._on_bgm_browse_inputs
+        )
+        self.btn_bgm_add_files.pack(side="right")
 
         # 3. 主体左右双白卡工作区
         content_box = ctk.CTkFrame(page, fg_color="transparent")
         content_box.pack(fill="both", expand=True)
 
-        # 左侧：功能模式与音频参数白卡
+        # 左侧：功能模式、音频参数与单集/批量输出目录配置白卡
         left_card = ctk.CTkFrame(
-            content_box, width=432,
+            content_box, width=418,
             fg_color=COLOR_CARD, corner_radius=12, border_width=1, border_color=COLOR_BORDER
         )
         left_card.pack(side="left", fill="y", padx=(0, 12))
@@ -4342,7 +4365,7 @@ class CPMovieApp(ctk.CTk):
 
         # 下划线模式切换标签 (.browse-cats 风格)
         tab_wrap = ctk.CTkFrame(left_card, fg_color="transparent")
-        tab_wrap.pack(fill="x", padx=20, pady=(12, 8))
+        tab_wrap.pack(fill="x", padx=20, pady=(10, 6))
 
         tab_nav = ctk.CTkFrame(tab_wrap, fg_color="transparent")
         tab_nav.pack(fill="x")
@@ -4355,36 +4378,38 @@ class CPMovieApp(ctk.CTk):
             tbox = ctk.CTkFrame(tab_nav, fg_color="transparent", width=10)
             tbox.pack(side="left", padx=(0, 20))
             btn = ctk.CTkButton(
-                tbox, text=ml, width=10, height=32, corner_radius=6,
+                tbox, text=ml, width=10, height=30, corner_radius=6,
                 fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
                 font=ctk.CTkFont(family=FONT_FAMILY, size=13),
                 command=lambda k=mk: self._switch_bgm_mode(k)
             )
             btn.pack(anchor="center", padx=2)
             ul = ctk.CTkFrame(tbox, width=10, height=2, corner_radius=1, fg_color="transparent")
-            ul.pack(fill="x", padx=4, pady=(3, 0))
+            ul.pack(fill="x", padx=4, pady=(2, 0))
             self._bgm_tab_btns[mk] = btn
             self._bgm_tab_uls[mk] = ul
 
         ctk.CTkFrame(tab_wrap, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
 
-        # 底部共享输出路径栏（固定停靠在左卡底部）
+        # 底部输出路径与批量导出设置栏（固定停靠左卡底部，根据队列数量智能切换单文件/批量目录视图）
         out_sec = ctk.CTkFrame(left_card, fg_color="transparent")
-        out_sec.pack(side="bottom", fill="x", padx=20, pady=(8, 14))
+        out_sec.pack(side="bottom", fill="x", padx=20, pady=(6, 12))
 
-        ctk.CTkFrame(out_sec, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", pady=(0, 10))
+        ctk.CTkFrame(out_sec, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", pady=(0, 8))
+
+        self._bgm_out_single_frame = ctk.CTkFrame(out_sec, fg_color="transparent")
         ctk.CTkLabel(
-            out_sec, text="输出文件路径 (默认在同目录生成副本，不覆盖原片)",
+            self._bgm_out_single_frame, text="输出文件路径 (默认在同目录生成副本，不覆盖原片)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", pady=(0, 5))
+        ).pack(anchor="w", pady=(0, 4))
 
-        out_row = ctk.CTkFrame(out_sec, fg_color="transparent")
+        out_row = ctk.CTkFrame(self._bgm_out_single_frame, fg_color="transparent")
         out_row.pack(fill="x")
 
         self.entry_bgm_output = ctk.CTkEntry(
             out_row, height=32, corner_radius=7,
-            placeholder_text="选择源视频后自动生成输出路径...",
+            placeholder_text="加入待处理视频后自动生成输出路径...",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11)
         )
         self.entry_bgm_output.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -4397,37 +4422,77 @@ class CPMovieApp(ctk.CTk):
             command=self._on_bgm_browse_output
         ).pack(side="left")
 
+        self._bgm_out_batch_frame = ctk.CTkFrame(out_sec, fg_color="transparent")
+        ctk.CTkLabel(
+            self._bgm_out_batch_frame, text="批量输出目录 (留空则自动保存至各原片同目录)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 4))
+
+        bout_row = ctk.CTkFrame(self._bgm_out_batch_frame, fg_color="transparent")
+        bout_row.pack(fill="x")
+
+        self.entry_bgm_batch_dir = ctk.CTkEntry(
+            bout_row, height=32, corner_radius=7,
+            placeholder_text="默认：保存至各原片所在目录 (自动加后缀)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.entry_bgm_batch_dir.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        ctk.CTkButton(
+            bout_row, text="📁 选目录", width=76, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_bgm_browse_batch_dir
+        ).pack(side="left", padx=(0, 4))
+
+        ctk.CTkButton(
+            bout_row, text="✕", width=32, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_bgm_clear_batch_dir
+        ).pack(side="left")
+
+        self.sw_bgm_skip_existing = ctk.CTkCheckBox(
+            self._bgm_out_batch_frame,
+            text="目标输出文件已存在时跳过 (适合断点续批)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_bgm_skip_existing.pack(anchor="w", pady=(6, 0))
+
         # 中部模式表单切换区
         mode_body = ctk.CTkFrame(left_card, fg_color="transparent")
-        mode_body.pack(fill="both", expand=True, padx=20, pady=(2, 4))
+        mode_body.pack(fill="both", expand=True, padx=20, pady=(2, 2))
 
         # --- Tab 1: 消除背景音乐 ---
         self._bgm_tab_remove = ctk.CTkFrame(mode_body, fg_color="transparent")
 
         rem_pill = ctk.CTkFrame(self._bgm_tab_remove, fg_color=COLOR_SUCCESS_LIGHT, corner_radius=8)
-        rem_pill.pack(fill="x", pady=(2, 12))
+        rem_pill.pack(fill="x", pady=(2, 10))
         ctk.CTkLabel(
             rem_pill,
             text="✓ 智能提取人物对白与纯净人声，精准剥离原片伴奏/插曲/片尾曲；\n   画面采用无损流复制 (-c:v copy)，原片字幕完整保留。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             text_color=COLOR_SUCCESS, justify="left", anchor="w"
-        ).pack(fill="x", padx=12, pady=8)
+        ).pack(fill="x", padx=12, pady=7)
 
         ctk.CTkLabel(
             self._bgm_tab_remove, text="人声与伴奏分离引擎",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", pady=(0, 5))
+        ).pack(anchor="w", pady=(0, 4))
 
         self.combo_bgm_remove_engine = ctk.CTkOptionMenu(
             self._bgm_tab_remove,
             values=["🤖 AI 深度人声分离 (Kim_Vocal_2 · 推荐)", "⚡ 极速离线语音滤波 (免模型快处理)"],
-            height=34, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+            height=33, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=11)
         )
-        self.combo_bgm_remove_engine.pack(fill="x", pady=(0, 12))
+        self.combo_bgm_remove_engine.pack(fill="x", pady=(0, 10))
 
         rem_vol_hdr = ctk.CTkFrame(self._bgm_tab_remove, fg_color="transparent")
-        rem_vol_hdr.pack(fill="x", pady=(0, 3))
+        rem_vol_hdr.pack(fill="x", pady=(0, 2))
         ctk.CTkLabel(
             rem_vol_hdr, text="提取后人声音量微调",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
@@ -4442,12 +4507,12 @@ class CPMovieApp(ctk.CTk):
 
         self.slider_bgm_rem_vol = ctk.CTkSlider(
             self._bgm_tab_remove, from_=0.6, to=1.8, number_of_steps=24,
-            height=16, progress_color=COLOR_ACCENT, button_color=COLOR_ACCENT,
+            height=15, progress_color=COLOR_ACCENT, button_color=COLOR_ACCENT,
             button_hover_color=COLOR_ACCENT_HOVER, fg_color=COLOR_BORDER_STRONG,
             command=lambda v: self.lbl_bgm_rem_vol_val.configure(text=f"{int(round(v * 100))}%")
         )
         self.slider_bgm_rem_vol.set(1.0)
-        self.slider_bgm_rem_vol.pack(fill="x", pady=(0, 12))
+        self.slider_bgm_rem_vol.pack(fill="x", pady=(0, 10))
 
         self.sw_bgm_rem_norm = ctk.CTkCheckBox(
             self._bgm_tab_remove,
@@ -4460,32 +4525,32 @@ class CPMovieApp(ctk.CTk):
         self._bgm_tab_replace = ctk.CTkFrame(mode_body, fg_color="transparent")
 
         rep_pill = ctk.CTkFrame(self._bgm_tab_replace, fg_color=COLOR_ACCENT_LIGHT, corner_radius=8)
-        rep_pill.pack(fill="x", pady=(2, 10))
+        rep_pill.pack(fill="x", pady=(2, 8))
         ctk.CTkLabel(
             rep_pill,
-            text="♪ 将无版权背景音乐混入视频，自动循环对齐整片长度并柔和淡入淡出。",
+            text="♪ 将无版权背景音乐混入队列视频，自动循环对齐长度并柔顺淡入淡出。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             text_color=COLOR_ACCENT_TEXT, justify="left", anchor="w"
-        ).pack(fill="x", padx=12, pady=7)
+        ).pack(fill="x", padx=12, pady=6)
 
         ctk.CTkLabel(
             self._bgm_tab_replace, text="选择无版权新背景音乐 (MP3 / WAV / AAC / FLAC)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", pady=(0, 5))
+        ).pack(anchor="w", pady=(0, 4))
 
         mus_row = ctk.CTkFrame(self._bgm_tab_replace, fg_color="transparent")
-        mus_row.pack(fill="x", pady=(0, 10))
+        mus_row.pack(fill="x", pady=(0, 8))
 
         self.entry_bgm_music = ctk.CTkEntry(
-            mus_row, height=32, corner_radius=7,
+            mus_row, height=31, corner_radius=7,
             placeholder_text="选择 YouTube Studio 免费音频库等无版权音乐文件...",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11)
         )
         self.entry_bgm_music.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         ctk.CTkButton(
-            mus_row, text="🎵 选音乐", width=82, height=32, corner_radius=7,
+            mus_row, text="🎵 选音乐", width=82, height=31, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER,
@@ -4498,11 +4563,11 @@ class CPMovieApp(ctk.CTk):
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold")
         )
         self.sw_bgm_rep_strip.select()
-        self.sw_bgm_rep_strip.pack(anchor="w", pady=(0, 10))
+        self.sw_bgm_rep_strip.pack(anchor="w", pady=(0, 8))
 
         # 人声与新音乐音量双滑块
         v_hdr1 = ctk.CTkFrame(self._bgm_tab_replace, fg_color="transparent")
-        v_hdr1.pack(fill="x", pady=(0, 2))
+        v_hdr1.pack(fill="x", pady=(0, 1))
         ctk.CTkLabel(v_hdr1, text="原片人声音量", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.lbl_bgm_rep_voc_val = ctk.CTkLabel(v_hdr1, text="100%", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_ACCENT_TEXT)
         self.lbl_bgm_rep_voc_val.pack(side="right")
@@ -4514,10 +4579,10 @@ class CPMovieApp(ctk.CTk):
             command=lambda v: self.lbl_bgm_rep_voc_val.configure(text=f"{int(round(v * 100))}%")
         )
         self.slider_bgm_rep_voc.set(1.0)
-        self.slider_bgm_rep_voc.pack(fill="x", pady=(0, 8))
+        self.slider_bgm_rep_voc.pack(fill="x", pady=(0, 6))
 
         v_hdr2 = ctk.CTkFrame(self._bgm_tab_replace, fg_color="transparent")
-        v_hdr2.pack(fill="x", pady=(0, 2))
+        v_hdr2.pack(fill="x", pady=(0, 1))
         ctk.CTkLabel(v_hdr2, text="新背景音乐音量 (建议 15%~30% 避免盖住对白)", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
         self.lbl_bgm_rep_bgm_val = ctk.CTkLabel(v_hdr2, text="22%", font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_ACCENT_TEXT)
         self.lbl_bgm_rep_bgm_val.pack(side="right")
@@ -4529,7 +4594,7 @@ class CPMovieApp(ctk.CTk):
             command=lambda v: self.lbl_bgm_rep_bgm_val.configure(text=f"{int(round(v * 100))}%")
         )
         self.slider_bgm_rep_bgm.set(0.22)
-        self.slider_bgm_rep_bgm.pack(fill="x", pady=(0, 10))
+        self.slider_bgm_rep_bgm.pack(fill="x", pady=(0, 8))
 
         rep_opt_row = ctk.CTkFrame(self._bgm_tab_replace, fg_color="transparent")
         rep_opt_row.pack(fill="x")
@@ -4547,23 +4612,23 @@ class CPMovieApp(ctk.CTk):
         )
         self.sw_bgm_rep_norm.pack(side="left")
 
-        # 右侧：媒体信息、执行按钮与日志进度白卡
+        # 右侧：待处理队列、实时双进度条、执行控制与日志白卡
         right_card = ctk.CTkFrame(
             content_box, fg_color=COLOR_CARD, corner_radius=12, border_width=1, border_color=COLOR_BORDER
         )
         right_card.pack(side="right", fill="both", expand=True)
 
         rc_hdr = ctk.CTkFrame(right_card, fg_color="transparent")
-        rc_hdr.pack(fill="x", padx=20, pady=(14, 10))
+        rc_hdr.pack(fill="x", padx=20, pady=(12, 8))
 
         ctk.CTkLabel(
-            rc_hdr, text="媒体流信息与处理进度",
+            rc_hdr, text="待处理视频队列与进度",
             font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left")
 
         self.lbl_bgm_media_info = ctk.CTkLabel(
-            rc_hdr, text="尚未选择视频文件",
+            rc_hdr, text="尚未添加文件",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             text_color=COLOR_TEXT_SUB, fg_color=COLOR_CARD_INNER,
             corner_radius=6, padx=10, pady=4
@@ -4572,11 +4637,57 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkFrame(right_card, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=20)
 
+        # 队列管理栏 + 列表槽
+        q_sec = ctk.CTkFrame(right_card, fg_color="transparent")
+        q_sec.pack(fill="x", padx=20, pady=(8, 4))
+
+        q_hdr = ctk.CTkFrame(q_sec, fg_color="transparent")
+        q_hdr.pack(fill="x", pady=(0, 4))
+
+        ctk.CTkLabel(
+            q_hdr, text="队列文件 (Ctrl/Shift 多选 · 双击打开)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED
+        ).pack(side="left")
+
+        self.btn_bgm_remove_sel = ctk.CTkButton(
+            q_hdr, text="🗑️ 移除选中", width=84, height=25, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_DANGER_LIGHT, text_color=COLOR_DANGER,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_bgm_remove_selected
+        )
+        self.btn_bgm_remove_sel.pack(side="right")
+
+        lb_wrapper = tk.Frame(q_sec, bg=COLOR_BG, highlightbackground=COLOR_BORDER, highlightthickness=1, bd=0, height=108)
+        lb_wrapper.pack(fill="x")
+        lb_wrapper.pack_propagate(False)
+
+        sb_q = tk.Scrollbar(lb_wrapper, orient="vertical")
+        sb_q.pack(side="right", fill="y")
+
+        self.bgm_listbox = tk.Listbox(
+            lb_wrapper,
+            bg=COLOR_BG, fg=COLOR_TEXT_MAIN,
+            selectbackground=COLOR_ACCENT_LIGHT, selectforeground=COLOR_ACCENT_TEXT,
+            selectmode="extended",
+            font=(FONT_FAMILY, 10),
+            borderwidth=0, highlightthickness=0,
+            activestyle="none",
+            yscrollcommand=sb_q.set
+        )
+        self.bgm_listbox.pack(side="left", fill="both", expand=True, padx=6, pady=4)
+        sb_q.config(command=self.bgm_listbox.yview)
+        self.bgm_listbox.bind("<<ListboxSelect>>", self._on_bgm_listbox_select)
+        self.bgm_listbox.bind("<Double-Button-1>", self._on_bgm_listbox_double_click)
+        self.bgm_listbox.bind("<Delete>", lambda e: self._on_bgm_remove_selected())
+
+        # 执行与取消操作栏
         act_row = ctk.CTkFrame(right_card, fg_color="transparent")
-        act_row.pack(fill="x", padx=20, pady=(14, 10))
+        act_row.pack(fill="x", padx=20, pady=(8, 8))
 
         self.btn_bgm_start = ctk.CTkButton(
-            act_row, text="🔇 开始消除背景音乐", height=40, corner_radius=8,
+            act_row, text="🔇 开始消除背景音乐", height=38, corner_radius=8,
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_bgm_start
@@ -4584,7 +4695,7 @@ class CPMovieApp(ctk.CTk):
         self.btn_bgm_start.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         self.btn_bgm_cancel = ctk.CTkButton(
-            act_row, text="⏹ 取消任务", width=102, height=40, corner_radius=8,
+            act_row, text="⏹ 取消任务", width=102, height=38, corner_radius=8,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             fg_color=COLOR_CARD, hover_color=COLOR_DANGER_LIGHT, text_color=COLOR_DANGER,
             border_width=1, border_color=COLOR_BORDER, state="disabled",
@@ -4592,23 +4703,46 @@ class CPMovieApp(ctk.CTk):
         )
         self.btn_bgm_cancel.pack(side="right")
 
+        # 当前文件进度条 & 状态行
         self.bgm_prog_bar = ctk.CTkProgressBar(
             right_card, height=5, corner_radius=3,
             progress_color=COLOR_ACCENT, fg_color=COLOR_BORDER_MUTED
         )
-        self.bgm_prog_bar.pack(fill="x", padx=20, pady=(0, 6))
+        self.bgm_prog_bar.pack(fill="x", padx=20, pady=(0, 4))
         self.bgm_prog_bar.set(0.0)
 
         self.lbl_bgm_status = ctk.CTkLabel(
-            right_card, text="⚪ 待命就绪 · 支持任意长度短剧长片流式无损处理",
+            right_card, text="⚪ 待命就绪 · 支持单集或批量队列流式无损处理",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             text_color=COLOR_TEXT_MUTED, anchor="w"
         )
-        self.lbl_bgm_status.pack(fill="x", padx=20, pady=(0, 8))
+        self.lbl_bgm_status.pack(fill="x", padx=20, pady=(0, 4))
+
+        # 批量总进度条（单集隐藏，多集批量时自动展开）
+        self.bgm_batch_frame = ctk.CTkFrame(right_card, fg_color="transparent")
+        batch_hdr = ctk.CTkFrame(self.bgm_batch_frame, fg_color="transparent")
+        batch_hdr.pack(fill="x", pady=(0, 3))
+        ctk.CTkLabel(
+            batch_hdr, text="批量总进度:",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_TEXT_SUB
+        ).pack(side="left", padx=(0, 8))
+        self.bgm_batch_prog_bar = ctk.CTkProgressBar(
+            batch_hdr, width=60, height=5, corner_radius=3,
+            progress_color=COLOR_SUCCESS, fg_color=COLOR_BORDER_MUTED
+        )
+        self.bgm_batch_prog_bar.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.bgm_batch_prog_bar.set(0.0)
+        self.lbl_bgm_batch_info = ctk.CTkLabel(
+            batch_hdr, text="0 / 0",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            text_color=COLOR_SUCCESS
+        )
+        self.lbl_bgm_batch_info.pack(side="right")
 
         # 底部完成操作栏（固定停靠底部，均分三列以确保最小窗口宽度下文字零截断）
         done_bar = ctk.CTkFrame(right_card, fg_color="transparent")
-        done_bar.pack(side="bottom", fill="x", padx=20, pady=(8, 14))
+        done_bar.pack(side="bottom", fill="x", padx=20, pady=(6, 12))
         done_bar.grid_columnconfigure((0, 1, 2), weight=1, uniform="bgm_done")
 
         self.btn_bgm_open_file = ctk.CTkButton(
@@ -4642,7 +4776,7 @@ class CPMovieApp(ctk.CTk):
             right_card, text="处理日志",
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             text_color=COLOR_TEXT_SUB, anchor="w"
-        ).pack(fill="x", padx=20, pady=(4, 4))
+        ).pack(fill="x", padx=20, pady=(2, 3))
 
         self.txt_bgm_log = ctk.CTkTextbox(
             right_card, font=ctk.CTkFont(family="Consolas", size=11),
@@ -4650,10 +4784,17 @@ class CPMovieApp(ctk.CTk):
             border_width=1, border_color=COLOR_BORDER, corner_radius=8
         )
         self.txt_bgm_log.pack(fill="both", expand=True, padx=20, pady=(0, 2))
-        self.txt_bgm_log.insert("end", "💡 操作指引：\n1. 在上方选择视频文件，或点击【🎬 载入最近长片】；\n2. 默认为【消除背景音乐】，直接提取纯净人物对白防止 YouTube 音乐版权认领；\n3. 也可切换【替换背景音乐】，自动去除原曲并混入您的无版权配乐。\n")
+        self.txt_bgm_log.insert(
+            "end",
+            "💡 操作指引：\n"
+            "1. 点击【➕ 添加文件(多选)】、【📁 导入文件夹】或【🎬 载入最近长片】加入单个或多个待处理视频；\n"
+            "2. 默认为【消除背景音乐】，提取纯净人物对白防止 YouTube 音乐版权认领；\n"
+            "3. 切换【替换背景音乐】可批量去除原曲并统一混入您的无版权配乐。\n"
+        )
         self.txt_bgm_log.configure(state="disabled")
 
         self._switch_bgm_mode("remove")
+        self._refresh_bgm_output_mode_ui()
         self._refresh_bgm_model_badge()
 
     def _refresh_bgm_model_badge(self):
@@ -4727,11 +4868,10 @@ class CPMovieApp(ctk.CTk):
 
     def _sync_bgm_page_on_open(self):
         self._refresh_bgm_model_badge()
-        if hasattr(self, "entry_bgm_input"):
-            cur_in = self.entry_bgm_input.get().strip()
+        if hasattr(self, "bgm_queue") and len(self.bgm_queue) == 0:
             last_m = getattr(self, "last_merged_file", "")
-            if (not cur_in) and last_m and os.path.exists(last_m):
-                self._set_bgm_input_video(last_m)
+            if last_m and os.path.exists(last_m):
+                self._add_bgm_files([last_m])
 
     def _switch_bgm_mode(self, mode_key: str):
         self._bgm_mode = mode_key
@@ -4751,14 +4891,11 @@ class CPMovieApp(ctk.CTk):
             if k in self._bgm_tab_uls:
                 self._bgm_tab_uls[k].configure(fg_color=COLOR_ACCENT if is_act else "transparent")
 
-        if hasattr(self, "btn_bgm_start") and not getattr(self, "is_bgm_processing", False):
-            self.btn_bgm_start.configure(
-                text="🎵 开始替换背景音乐" if mode_key == "replace" else "🔇 开始消除背景音乐"
-            )
+        self._refresh_bgm_start_btn_text()
 
-        # 若当前输出路径仍为自动建议命名，切换模式时自动更新后缀 (_去音乐 / _换音乐)
-        if hasattr(self, "entry_bgm_output") and hasattr(self, "entry_bgm_input"):
-            in_p = self.entry_bgm_input.get().strip()
+        # 单文件模式下切换标签自动刷新推荐后缀 (_去音乐 / _换音乐)
+        if hasattr(self, "entry_bgm_output") and len(getattr(self, "bgm_queue", [])) == 1:
+            in_p = self.bgm_queue[0]["input"]
             out_p = self.entry_bgm_output.get().strip()
             if in_p and (not out_p or "_去音乐" in out_p or "_换音乐" in out_p):
                 new_out = self._suggest_bgm_output_path(in_p, mode_key)
@@ -4767,41 +4904,212 @@ class CPMovieApp(ctk.CTk):
 
     def _suggest_bgm_output_path(self, input_path: str, mode_key: Optional[str] = None) -> str:
         mk = mode_key or getattr(self, "_bgm_mode", "remove")
-        suffix = "_换音乐" if mk == "replace" else "_去音乐"
-        d = os.path.dirname(os.path.abspath(input_path))
-        stem, ext = os.path.splitext(os.path.basename(input_path))
-        stem = re.sub(r'_(?:去音乐|换音乐)$', '', stem)
-        ext = ext or ".mp4"
-        return os.path.join(d, f"{stem}{suffix}{ext}")
+        return suggest_bgm_output_path(input_path, mode=mk)
+
+    def _refresh_bgm_start_btn_text(self):
+        if not hasattr(self, "btn_bgm_start") or getattr(self, "is_bgm_processing", False):
+            return
+        n = len(getattr(self, "bgm_queue", []))
+        mode_key = getattr(self, "_bgm_mode", "remove")
+        if n >= 2:
+            txt = f"🎵 批量替换背景音乐 (共 {n} 个)" if mode_key == "replace" else f"🔇 批量消除背景音乐 (共 {n} 个)"
+        else:
+            txt = "🎵 开始替换背景音乐" if mode_key == "replace" else "🔇 开始消除背景音乐"
+        self.btn_bgm_start.configure(text=txt)
+
+    def _refresh_bgm_output_mode_ui(self):
+        if not hasattr(self, "_bgm_out_single_frame"):
+            return
+        n = len(getattr(self, "bgm_queue", []))
+        self._bgm_out_single_frame.pack_forget()
+        self._bgm_out_batch_frame.pack_forget()
+        if n >= 2:
+            self._bgm_out_batch_frame.pack(fill="x")
+            if hasattr(self, "bgm_batch_frame") and not self.bgm_batch_frame.winfo_ismapped():
+                self.bgm_batch_frame.pack(fill="x", padx=20, pady=(0, 6), after=self.lbl_bgm_status)
+                if not getattr(self, "is_bgm_processing", False):
+                    self.bgm_batch_prog_bar.set(0.0)
+                    self.lbl_bgm_batch_info.configure(text=f"0 / {n}", text_color=COLOR_TEXT_SUB)
+        else:
+            self._bgm_out_single_frame.pack(fill="x")
+            if hasattr(self, "bgm_batch_frame"):
+                self.bgm_batch_frame.pack_forget()
+            if n == 1 and hasattr(self, "entry_bgm_output"):
+                in_p = self.bgm_queue[0]["input"]
+                cur_out = self.entry_bgm_output.get().strip()
+                if not cur_out or "_去音乐" in cur_out or "_换音乐" in cur_out or os.path.basename(cur_out):
+                    self.entry_bgm_output.delete(0, "end")
+                    self.entry_bgm_output.insert(0, self._suggest_bgm_output_path(in_p))
+            elif n == 0 and hasattr(self, "entry_bgm_output"):
+                self.entry_bgm_output.delete(0, "end")
+
+        self._refresh_bgm_start_btn_text()
+
+    def _format_bgm_queue_row(self, idx: int, total: int, item: Dict[str, Any]) -> str:
+        st = item.get("status", "pending")
+        fname = os.path.basename(item.get("input", ""))
+        prefix = f"[{idx + 1:02d}/{max(total, 1):02d}]"
+        if st == "running":
+            pct = int(max(0.0, min(1.0, float(item.get("progress", 0.0)))) * 100)
+            return f"⏳ {prefix} {pct:2d}% · {fname}"
+        elif st == "completed":
+            out_name = os.path.basename(item.get("output") or "")
+            return f"✅ {prefix} {fname} → {out_name}" if out_name else f"✅ {prefix} {fname}"
+        elif st == "skipped":
+            return f"⏭ {prefix} 已跳过 · {fname}"
+        elif st == "failed":
+            return f"❌ {prefix} 失败 · {fname}"
+        elif st == "cancelled":
+            return f"⏹ {prefix} 已取消 · {fname}"
+        return f"⏸ {prefix} {fname}"
+
+    def _render_bgm_queue_listbox(self):
+        if not hasattr(self, "bgm_listbox"):
+            return
+        sel = list(self.bgm_listbox.curselection())
+        self.bgm_listbox.delete(0, "end")
+        total = len(self.bgm_queue)
+        for i, item in enumerate(self.bgm_queue):
+            self.bgm_listbox.insert("end", self._format_bgm_queue_row(i, total, item))
+        for s in sel:
+            if 0 <= s < total:
+                self.bgm_listbox.selection_set(s)
+
+    def _update_bgm_queue_row(self, idx: int, ensure_visible: bool = False):
+        if not hasattr(self, "bgm_listbox") or not (0 <= idx < len(self.bgm_queue)):
+            return
+        total = len(self.bgm_queue)
+        line = self._format_bgm_queue_row(idx, total, self.bgm_queue[idx])
+        try:
+            was_sel = idx in self.bgm_listbox.curselection()
+            self.bgm_listbox.delete(idx)
+            self.bgm_listbox.insert(idx, line)
+            if was_sel:
+                self.bgm_listbox.selection_set(idx)
+            if ensure_visible:
+                self.bgm_listbox.see(idx)
+        except Exception:
+            pass
+
+    def _update_bgm_queue_summary_async(self):
+        if not hasattr(self, "lbl_bgm_queue_summary"):
+            return
+        cnt = len(self.bgm_queue)
+        if cnt == 0:
+            self.lbl_bgm_queue_summary.configure(text="暂未添加待处理文件", text_color=COLOR_TEXT_SUB)
+            self.lbl_bgm_media_info.configure(text="尚未添加文件", text_color=COLOR_TEXT_SUB)
+            return
+
+        files = [it["input"] for it in self.bgm_queue]
+        if cnt == 1:
+            self.lbl_bgm_queue_summary.configure(text=f"单文件模式 · {os.path.basename(files[0])}", text_color=COLOR_TEXT_MAIN)
+        else:
+            self.lbl_bgm_queue_summary.configure(text=f"批量队列: {cnt} 个文件 · 计算总时长中...", text_color=COLOR_ACCENT_TEXT)
+
+        def _worker():
+            try:
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=min(12, max(1, len(files)))) as ex:
+                    infos = list(ex.map(MediaInfo.get_video_info, files))
+                tot_sec = sum(float(inf.get("duration") or 0.0) for inf in infos if isinstance(inf, dict))
+                dur_str = MediaInfo.format_duration(tot_sec)
+                def _ui():
+                    if [it["input"] for it in self.bgm_queue] != files:
+                        return
+                    if len(files) == 1:
+                        self.lbl_bgm_queue_summary.configure(
+                            text=f"单文件: {os.path.basename(files[0])} ({dur_str})",
+                            text_color=COLOR_TEXT_MAIN
+                        )
+                    else:
+                        self.lbl_bgm_queue_summary.configure(
+                            text=f"批量队列: {len(files)} 个文件 · 预计总时长 {dur_str}",
+                            text_color=COLOR_ACCENT_TEXT
+                        )
+                self.safe_after(_ui)
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _add_bgm_files(self, files: List[str], clear_first: bool = False) -> int:
+        if clear_first:
+            self.bgm_queue.clear()
+        existing = {os.path.normcase(os.path.abspath(it["input"])) for it in self.bgm_queue}
+        added = 0
+        for raw_p in files:
+            if not raw_p or not os.path.exists(raw_p):
+                continue
+            p_abs = os.path.abspath(raw_p)
+            norm_p = os.path.normcase(p_abs)
+            if norm_p in existing:
+                continue
+            existing.add(norm_p)
+            self.bgm_queue.append({
+                "input": p_abs,
+                "output": "",
+                "status": "pending",
+                "progress": 0.0,
+                "msg": "",
+            })
+            added += 1
+
+        self._render_bgm_queue_listbox()
+        self._refresh_bgm_output_mode_ui()
+        self._update_bgm_queue_summary_async()
+
+        if self.bgm_queue:
+            target_idx = max(0, len(self.bgm_queue) - added) if added > 0 else 0
+            try:
+                self.bgm_listbox.selection_clear(0, "end")
+                self.bgm_listbox.selection_set(target_idx)
+                self.bgm_listbox.see(target_idx)
+            except Exception:
+                pass
+            self._probe_bgm_input_async(self.bgm_queue[target_idx]["input"])
+        return added
 
     def _set_bgm_input_video(self, path: str):
-        if not path:
+        # 单文件兼容设置接口：替换当前队列为单个视频并自动探测媒体流
+        if not path or not os.path.exists(path):
             return
-        self.entry_bgm_input.delete(0, "end")
-        self.entry_bgm_input.insert(0, path)
-        suggested = self._suggest_bgm_output_path(path, getattr(self, "_bgm_mode", "remove"))
-        self.entry_bgm_output.delete(0, "end")
-        self.entry_bgm_output.insert(0, suggested)
-        self._probe_bgm_input_async(path)
+        self._add_bgm_files([path], clear_first=True)
 
-    def _on_bgm_input_edited(self):
-        p = self.entry_bgm_input.get().strip() if hasattr(self, "entry_bgm_input") else ""
-        if p and os.path.exists(p):
-            cur_out = self.entry_bgm_output.get().strip()
-            if not cur_out or "_去音乐" in cur_out or "_换音乐" in cur_out:
-                self.entry_bgm_output.delete(0, "end")
-                self.entry_bgm_output.insert(0, self._suggest_bgm_output_path(p))
-            self._probe_bgm_input_async(p)
+    def _on_bgm_listbox_select(self, event=None):
+        if not hasattr(self, "bgm_listbox"):
+            return
+        sel = self.bgm_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        if 0 <= idx < len(self.bgm_queue):
+            self._probe_bgm_input_async(self.bgm_queue[idx]["input"])
+
+    def _on_bgm_listbox_double_click(self, event=None):
+        if not hasattr(self, "bgm_listbox"):
+            return
+        sel = self.bgm_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        if 0 <= idx < len(self.bgm_queue):
+            item = self.bgm_queue[idx]
+            target = item.get("output") if item.get("status") in ("completed", "skipped") else ""
+            if target and os.path.exists(target):
+                os.startfile(os.path.abspath(target))
+            elif os.path.exists(item.get("input", "")):
+                os.startfile(os.path.abspath(item["input"]))
 
     def _probe_bgm_input_async(self, path: str):
-        if not os.path.exists(path):
+        if not path or not os.path.exists(path):
             return
         self.lbl_bgm_media_info.configure(text="正在读取媒体信息...", text_color=COLOR_TEXT_SUB)
 
         def _worker():
             info = probe_media_streams(path)
             def _ui():
-                if self.entry_bgm_input.get().strip() != path:
+                # 仅当当前队列仍包含该文件（或正在选中该文件）时刷新
+                if not any(os.path.normcase(it["input"]) == os.path.normcase(os.path.abspath(path)) for it in self.bgm_queue):
                     return
                 if not info.get("valid"):
                     self.lbl_bgm_media_info.configure(text="⚠️ 无法识别的媒体格式", text_color=COLOR_WARNING)
@@ -4823,25 +5131,101 @@ class CPMovieApp(ctk.CTk):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _on_bgm_browse_input(self):
+    def _on_bgm_browse_inputs(self):
+        if getattr(self, "is_bgm_processing", False):
+            return
         init_dir = self.get_current_drama_dir()
         if not os.path.exists(init_dir):
             init_dir = self.default_download_dir if os.path.exists(self.default_download_dir) else os.getcwd()
-        f = filedialog.askopenfilename(
-            title="选择要处理背景音乐的视频或音频",
+        files = filedialog.askopenfilenames(
+            title="选择待处理视频或音频（可按 Ctrl/Shift 多选实现批量处理）",
             filetypes=[
-                ("媒体文件 (*.mp4;*.mkv;*.mov;*.flv;*.ts;*.mp3;*.wav;*.m4a)", "*.mp4;*.mkv;*.mov;*.flv;*.ts;*.mp3;*.wav;*.m4a"),
+                ("媒体文件 (*.mp4;*.mkv;*.mov;*.flv;*.ts;*.webm;*.mp3;*.wav;*.m4a)", "*.mp4;*.mkv;*.mov;*.flv;*.ts;*.webm;*.avi;*.m4v;*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg"),
                 ("所有文件", "*.*")
             ],
             initialdir=init_dir
         )
-        if f:
-            self._set_bgm_input_video(f)
+        if files:
+            flist = sorted(list(files), key=natural_sort_key)
+            added = self._add_bgm_files(flist)
+            if added > 0:
+                self.show_toast(f"✅ 已加入 {added} 个待处理文件 (队列共 {len(self.bgm_queue)} 个)")
+
+    def _on_bgm_import_folder(self):
+        if getattr(self, "is_bgm_processing", False):
+            return
+        init_dir = self.get_current_drama_dir()
+        if not os.path.exists(init_dir):
+            init_dir = self.default_download_dir if os.path.exists(self.default_download_dir) else os.getcwd()
+        folder = filedialog.askdirectory(title="选择要批量消除/替换背景音乐的剧集文件夹", initialdir=init_dir)
+        if not folder or not os.path.exists(folder):
+            return
+
+        orig_files = []
+        processed_files = []
+        for root, _, filenames in os.walk(folder):
+            for fn in filenames:
+                if fn.startswith("._tmp_") or fn.endswith(".tmp"):
+                    continue
+                stem, ext = os.path.splitext(fn)
+                if ext.lower() not in BGM_MEDIA_EXTS:
+                    continue
+                full_p = os.path.join(root, fn)
+                if re.search(r"_(?:去音乐|换音乐)(?:_\d+)?$", stem):
+                    processed_files.append(full_p)
+                else:
+                    orig_files.append(full_p)
+
+        chosen = orig_files
+        skipped_copy_cnt = len(processed_files)
+        if not orig_files and processed_files:
+            if messagebox.askyesno(
+                "检测到已处理视频",
+                f"该文件夹中仅发现 {len(processed_files)} 个带 _去音乐/_换音乐 后缀的文件。\n是否将它们全部加入队列？"
+            ):
+                chosen = processed_files
+                skipped_copy_cnt = 0
+            else:
+                return
+
+        if not chosen:
+            messagebox.showinfo("未找到媒体文件", f"在所选文件夹中未扫描到支持的视频或音频文件。")
+            return
+
+        chosen.sort(key=lambda p: (os.path.dirname(p).lower(), natural_sort_key(p)))
+        added = self._add_bgm_files(chosen)
+        if added > 0:
+            extra = f"（已自动忽略 {skipped_copy_cnt} 个已处理副本）" if skipped_copy_cnt > 0 else ""
+            self.show_toast(f"✅ 已批量导入 {added} 个文件{extra}")
+        else:
+            self.show_toast("ℹ️ 所选文件均已在队列中")
+
+    def _on_bgm_remove_selected(self):
+        if getattr(self, "is_bgm_processing", False) or not hasattr(self, "bgm_listbox"):
+            return
+        sel = self.bgm_listbox.curselection()
+        if not sel:
+            return
+        for idx in reversed(sel):
+            if 0 <= idx < len(self.bgm_queue):
+                del self.bgm_queue[idx]
+        self._render_bgm_queue_listbox()
+        self._refresh_bgm_output_mode_ui()
+        self._update_bgm_queue_summary_async()
+
+    def _on_bgm_clear_queue(self):
+        if getattr(self, "is_bgm_processing", False):
+            return
+        self.bgm_queue.clear()
+        self._render_bgm_queue_listbox()
+        self._refresh_bgm_output_mode_ui()
+        self._update_bgm_queue_summary_async()
 
     def _on_bgm_load_latest_merged(self):
+        if getattr(self, "is_bgm_processing", False):
+            return
         cand = getattr(self, "last_merged_file", "")
         if not cand or not os.path.exists(cand):
-            # 尝试在默认目录/当前短剧目录中找最近修改的 MP4 长片
             search_dirs = [self.get_current_drama_dir(), os.path.join(self.default_download_dir, "1导出"), self.default_download_dir, self.default_output_dir]
             newest_t = 0.0
             for sd in search_dirs:
@@ -4857,10 +5241,13 @@ class CPMovieApp(ctk.CTk):
                     except Exception:
                         pass
         if cand and os.path.exists(cand):
-            self._set_bgm_input_video(cand)
-            self.show_toast(f"✅ 已载入长片: {os.path.basename(cand)}")
+            added = self._add_bgm_files([cand])
+            if added > 0:
+                self.show_toast(f"✅ 已载入最近长片: {os.path.basename(cand)}")
+            else:
+                self.show_toast(f"ℹ️ 最近长片已在队列中: {os.path.basename(cand)}")
         else:
-            messagebox.showinfo("提示", "暂未找到最近拼接完成的长片，请点击【📂 选择视频/音频】手动选取。")
+            messagebox.showinfo("提示", "暂未找到最近拼接完成的长片，请点击【➕ 添加文件(多选)】或【📁 导入文件夹】选取。")
 
     def _on_bgm_browse_music(self):
         f = filedialog.askopenfilename(
@@ -4876,7 +5263,7 @@ class CPMovieApp(ctk.CTk):
 
     def _on_bgm_browse_output(self):
         cur_out = self.entry_bgm_output.get().strip()
-        in_p = self.entry_bgm_input.get().strip()
+        in_p = self.bgm_queue[0]["input"] if self.bgm_queue else ""
         base_out = cur_out or (self._suggest_bgm_output_path(in_p) if in_p else "output_nobgm.mp4")
         f = filedialog.asksaveasfilename(
             title="选择处理后输出文件保存路径",
@@ -4889,6 +5276,18 @@ class CPMovieApp(ctk.CTk):
             self.entry_bgm_output.delete(0, "end")
             self.entry_bgm_output.insert(0, f)
 
+    def _on_bgm_browse_batch_dir(self):
+        cur_d = self.entry_bgm_batch_dir.get().strip()
+        init_d = cur_d if (cur_d and os.path.exists(cur_d)) else (self.default_output_dir if os.path.exists(self.default_output_dir) else self.default_download_dir)
+        d = filedialog.askdirectory(title="选择批量导出目录（留空则输出到各原片同目录）", initialdir=init_d)
+        if d:
+            self.entry_bgm_batch_dir.delete(0, "end")
+            self.entry_bgm_batch_dir.insert(0, d)
+
+    def _on_bgm_clear_batch_dir(self):
+        if hasattr(self, "entry_bgm_batch_dir"):
+            self.entry_bgm_batch_dir.delete(0, "end")
+
     def _append_bgm_log(self, msg: str):
         if not hasattr(self, "txt_bgm_log"):
             return
@@ -4900,13 +5299,41 @@ class CPMovieApp(ctk.CTk):
         except Exception:
             pass
 
+    def _set_bgm_controls_busy(self, busy: bool):
+        st = "disabled" if busy else "normal"
+        for attr in ("btn_bgm_add_files", "btn_bgm_add_folder", "btn_bgm_load_latest", "btn_bgm_clear", "btn_bgm_remove_sel"):
+            w = getattr(self, attr, None)
+            if w is not None:
+                try:
+                    w.configure(state=st)
+                except Exception:
+                    pass
+        if busy:
+            self.btn_bgm_start.configure(state="disabled", text="⏳ 正在处理队列..." if len(self.bgm_queue) >= 2 else "⏳ 正在处理中...")
+            self.btn_bgm_cancel.configure(state="normal")
+            self.btn_bgm_open_file.configure(state="disabled")
+            self.btn_bgm_open_dir.configure(state="disabled")
+            self.btn_bgm_send_pub.configure(state="disabled")
+        else:
+            self.btn_bgm_start.configure(state="normal")
+            self.btn_bgm_cancel.configure(state="disabled")
+            self._refresh_bgm_start_btn_text()
+
     def _on_bgm_start(self):
         if getattr(self, "is_bgm_processing", False):
             return
-        in_path = self.entry_bgm_input.get().strip()
-        if not in_path or not os.path.exists(in_path):
-            messagebox.showwarning("提示", "请先选择有效的待处理视频或音频文件！")
+        if not getattr(self, "bgm_queue", None):
+            messagebox.showwarning("提示", "请先添加要处理的视频或音频文件！")
             return
+
+        valid_queue = [it for it in self.bgm_queue if it.get("input") and os.path.exists(it["input"])]
+        if not valid_queue:
+            messagebox.showwarning("提示", "队列中的文件路径无效或已不存在，请重新添加。")
+            return
+        if len(valid_queue) != len(self.bgm_queue):
+            self.bgm_queue = valid_queue
+            self._render_bgm_queue_listbox()
+            self._refresh_bgm_output_mode_ui()
 
         mode = getattr(self, "_bgm_mode", "remove")
         music_path = ""
@@ -4916,15 +5343,27 @@ class CPMovieApp(ctk.CTk):
                 messagebox.showwarning("提示", "请先选择用于替换的无版权背景音乐文件 (MP3 / WAV 等)！")
                 return
 
-        out_path = self.entry_bgm_output.get().strip()
-        if not out_path:
-            out_path = self._suggest_bgm_output_path(in_path, mode)
-            self.entry_bgm_output.delete(0, "end")
-            self.entry_bgm_output.insert(0, out_path)
-
-        if os.path.normpath(os.path.abspath(in_path)) == os.path.normpath(os.path.abspath(out_path)):
-            if not messagebox.askyesno("覆盖确认", "输出路径与原视频完全相同，处理完成后将安全替换原文件。\n是否继续？"):
-                return
+        total = len(self.bgm_queue)
+        if total == 1:
+            in_p = self.bgm_queue[0]["input"]
+            out_p = self.entry_bgm_output.get().strip()
+            if not out_p:
+                out_p = self._suggest_bgm_output_path(in_p, mode)
+                self.entry_bgm_output.delete(0, "end")
+                self.entry_bgm_output.insert(0, out_p)
+            if os.path.normcase(os.path.abspath(in_p)) == os.path.normcase(os.path.abspath(out_p)):
+                if not messagebox.askyesno("覆盖确认", "输出路径与原视频完全相同，处理完成后将安全替换原文件。\n是否继续？"):
+                    return
+            planned_items = [(in_p, out_p)]
+            skip_existing = False
+        else:
+            batch_dir = self.entry_bgm_batch_dir.get().strip() if hasattr(self, "entry_bgm_batch_dir") else ""
+            planned_items = AudioBGMProcessor.plan_batch_outputs(
+                [it["input"] for it in self.bgm_queue],
+                mode=mode,
+                output_dir=batch_dir or None,
+            )
+            skip_existing = bool(self.sw_bgm_skip_existing.get()) if hasattr(self, "sw_bgm_skip_existing") else False
 
         if mode == "remove":
             eng = "fast" if "极速" in self.combo_bgm_remove_engine.get() else "ai"
@@ -4948,14 +5387,24 @@ class CPMovieApp(ctk.CTk):
                 fade_sec = 5.0
             norm = bool(self.sw_bgm_rep_norm.get())
 
+        # 重置队列各行状态
+        for it, (_, dst_p) in zip(self.bgm_queue, planned_items):
+            it["output"] = dst_p
+            it["status"] = "pending"
+            it["progress"] = 0.0
+            it["msg"] = ""
+        self._render_bgm_queue_listbox()
+
         self.is_bgm_processing = True
-        self.btn_bgm_start.configure(state="disabled", text="⏳ 正在处理中...")
-        self.btn_bgm_cancel.configure(state="normal")
-        self.btn_bgm_open_file.configure(state="disabled")
-        self.btn_bgm_open_dir.configure(state="disabled")
-        self.btn_bgm_send_pub.configure(state="disabled")
+        self._set_bgm_controls_busy(True)
         self.bgm_prog_bar.set(0.02)
-        self.lbl_bgm_status.configure(text="⏳ 正在初始化背景音乐处理管线...", text_color=COLOR_ACCENT)
+        if total >= 2 and hasattr(self, "bgm_batch_prog_bar"):
+            self.bgm_batch_prog_bar.set(0.0)
+            self.lbl_bgm_batch_info.configure(text=f"0 / {total}", text_color=COLOR_ACCENT_TEXT)
+        self.lbl_bgm_status.configure(
+            text=f"⏳ 正在启动{'批量' if total >= 2 else ''}背景音乐处理管线 (共 {total} 项)...",
+            text_color=COLOR_ACCENT
+        )
 
         try:
             self.txt_bgm_log.configure(state="normal")
@@ -4963,23 +5412,71 @@ class CPMovieApp(ctk.CTk):
             self.txt_bgm_log.configure(state="disabled")
         except Exception:
             pass
-        self._append_bgm_log(f"[任务] 输入: {in_path}")
-        self._append_bgm_log(f"[任务] 输出: {out_path}")
-        self._append_bgm_log(f"[模式] {'替换背景音乐' if mode == 'replace' else '消除背景音乐'} | 消除原BGM={remove_orig} | 引擎={eng.upper()}")
+        self._append_bgm_log(f"[队列] 共 {total} 个任务 | 模式={'替换背景音乐' if mode == 'replace' else '消除背景音乐'} | 消除原BGM={remove_orig} | 引擎={eng.upper()}")
+        if total >= 2:
+            out_desc = (self.entry_bgm_batch_dir.get().strip() or "各原片所在同目录")
+            self._append_bgm_log(f"[输出] 目标位置: {out_desc} | 跳过已存在={skip_existing}")
 
-        def _prog_cb(pct: float, msg: str):
-            self.safe_after(lambda p=pct, m=msg: [
-                self.bgm_prog_bar.set(p),
-                self.lbl_bgm_status.configure(text=m, text_color=COLOR_ACCENT if p < 1.0 else COLOR_SUCCESS)
-            ])
+        last_pct_map: Dict[int, int] = {}
+
+        def _on_item_start(idx: int, tot: int, in_file: str, out_file: str):
+            def _ui():
+                if 0 <= idx < len(self.bgm_queue):
+                    self.bgm_queue[idx]["status"] = "running"
+                    self.bgm_queue[idx]["progress"] = 0.0
+                    self.bgm_queue[idx]["output"] = out_file
+                    last_pct_map[idx] = -1
+                    self._update_bgm_queue_row(idx, ensure_visible=True)
+                self.bgm_prog_bar.set(0.02)
+                self.lbl_bgm_status.configure(
+                    text=f"🔄 [{idx + 1}/{tot}] 正在处理: {os.path.basename(in_file)}",
+                    text_color=COLOR_ACCENT
+                )
+            self.safe_after(_ui)
+
+        def _on_item_prog(idx: int, tot: int, item_pct: float, overall_pct: float, msg: str):
+            pct_int = int(item_pct * 100)
+            prev_int = last_pct_map.get(idx, -99)
+            row_dirty = (pct_int != prev_int)
+            if row_dirty:
+                last_pct_map[idx] = pct_int
+            def _ui():
+                if row_dirty and 0 <= idx < len(self.bgm_queue) and self.bgm_queue[idx]["status"] == "running":
+                    self.bgm_queue[idx]["progress"] = item_pct
+                    self._update_bgm_queue_row(idx)
+                self.bgm_prog_bar.set(item_pct)
+                self.lbl_bgm_status.configure(
+                    text=f"[{idx + 1}/{tot}] {msg}",
+                    text_color=COLOR_ACCENT if overall_pct < 1.0 else COLOR_SUCCESS
+                )
+                if tot >= 2 and hasattr(self, "bgm_batch_prog_bar"):
+                    self.bgm_batch_prog_bar.set(overall_pct)
+                    self.lbl_bgm_batch_info.configure(text=f"{idx + 1} / {tot} ({int(overall_pct * 100)}%)")
+            self.safe_after(_ui)
+
+        def _on_item_done(idx: int, tot: int, st: str, in_file: str, out_file: str, msg: str):
+            def _ui():
+                if 0 <= idx < len(self.bgm_queue):
+                    self.bgm_queue[idx]["status"] = st
+                    self.bgm_queue[idx]["output"] = out_file
+                    self.bgm_queue[idx]["progress"] = 1.0 if st in ("completed", "skipped") else 0.0
+                    self.bgm_queue[idx]["msg"] = msg
+                    self._update_bgm_queue_row(idx, ensure_visible=True)
+                if st == "completed" and os.path.exists(out_file):
+                    self.last_bgm_output = out_file
+                    self.btn_bgm_open_file.configure(state="normal")
+                    self.btn_bgm_open_dir.configure(state="normal")
+                    self.btn_bgm_send_pub.configure(state="normal")
+                elif st == "skipped" and os.path.exists(out_file) and not getattr(self, "last_bgm_output", ""):
+                    self.last_bgm_output = out_file
+            self.safe_after(_ui)
 
         def _log_cb(msg: str):
             self.safe_after(lambda m=msg: self._append_bgm_log(m))
 
         def _worker():
-            ok = self.bgm_processor.process_video(
-                input_video=in_path,
-                output_video=out_path,
+            summary = self.bgm_processor.process_batch(
+                items=planned_items,
                 mode=mode,
                 engine=eng,
                 remove_orig_bgm=remove_orig,
@@ -4988,32 +5485,79 @@ class CPMovieApp(ctk.CTk):
                 bgm_volume=bgm_vol,
                 fade_out_sec=fade_sec,
                 normalize_audio=norm,
-                progress_callback=_prog_cb,
+                skip_existing=skip_existing,
+                item_start_callback=_on_item_start,
+                item_progress_callback=_on_item_prog,
+                item_done_callback=_on_item_done,
                 log_callback=_log_cb,
             )
 
             def _done():
                 self.is_bgm_processing = False
-                cur_label = "🎵 开始替换背景音乐" if getattr(self, "_bgm_mode", "remove") == "replace" else "🔇 开始消除背景音乐"
-                self.btn_bgm_start.configure(state="normal", text=cur_label)
-                self.btn_bgm_cancel.configure(state="disabled")
+                self._set_bgm_controls_busy(False)
                 self._refresh_bgm_model_badge()
-                if ok and os.path.exists(out_path):
-                    self.last_bgm_output = out_path
-                    self.bgm_prog_bar.set(1.0)
-                    self.lbl_bgm_status.configure(
-                        text=f"✅ 处理完成！已保存到 {os.path.basename(out_path)}",
-                        text_color=COLOR_SUCCESS
-                    )
+
+                succ = summary.get("succeeded", [])
+                skp = summary.get("skipped", [])
+                fld = summary.get("failed", [])
+                cancelled = bool(summary.get("cancelled", False))
+                tot_n = int(summary.get("total", len(planned_items)))
+
+                # 将所有已完成或已跳过中的最后一个现存结果记住，便于打开目录/发送发布
+                if succ and os.path.exists(succ[-1][1]):
+                    self.last_bgm_output = succ[-1][1]
+                elif skp and os.path.exists(skp[-1][1]):
+                    self.last_bgm_output = skp[-1][1]
+
+                has_any_output = bool(getattr(self, "last_bgm_output", "") and os.path.exists(self.last_bgm_output))
+                if has_any_output:
                     self.btn_bgm_open_file.configure(state="normal")
                     self.btn_bgm_open_dir.configure(state="normal")
                     self.btn_bgm_send_pub.configure(state="normal")
-                    self.show_toast("✅ 背景音乐处理完成！")
-                elif self.bgm_processor.is_cancelled:
-                    self.bgm_prog_bar.set(0.0)
-                    self.lbl_bgm_status.configure(text="⏹ 已取消任务", text_color=COLOR_WARNING)
+
+                if tot_n == 1:
+                    if succ:
+                        self.bgm_prog_bar.set(1.0)
+                        self.lbl_bgm_status.configure(
+                            text=f"✅ 处理完成！已保存到 {os.path.basename(self.last_bgm_output)}",
+                            text_color=COLOR_SUCCESS
+                        )
+                        self.show_toast("✅ 背景音乐处理完成！")
+                    elif cancelled:
+                        self.bgm_prog_bar.set(0.0)
+                        self.lbl_bgm_status.configure(text="⏹ 已取消任务", text_color=COLOR_WARNING)
+                    else:
+                        self.lbl_bgm_status.configure(text="❌ 处理失败，请检查日志说明", text_color=COLOR_DANGER)
                 else:
-                    self.lbl_bgm_status.configure(text="❌ 处理失败，请检查日志说明", text_color=COLOR_DANGER)
+                    if hasattr(self, "bgm_batch_prog_bar"):
+                        done_cnt = len(succ) + len(skp) + len(fld)
+                        self.bgm_batch_prog_bar.set(1.0 if not cancelled else (done_cnt / float(max(1, tot_n))))
+                        self.lbl_bgm_batch_info.configure(
+                            text=f"成功 {len(succ)} · 跳过 {len(skp)} · 失败 {len(fld)}",
+                            text_color=COLOR_SUCCESS if not fld and not cancelled else (COLOR_WARNING if cancelled else COLOR_DANGER)
+                        )
+                    if cancelled:
+                        self.bgm_prog_bar.set(0.0)
+                        self.lbl_bgm_status.configure(
+                            text=f"⏹ 批量任务已中止：完成 {len(succ)}/{tot_n} 个",
+                            text_color=COLOR_WARNING
+                        )
+                        self.show_toast(f"⏹ 已取消剩余队列（已完成 {len(succ)} 个）")
+                    elif not fld:
+                        self.bgm_prog_bar.set(1.0)
+                        skip_note = f" · 跳过 {len(skp)} 个" if skp else ""
+                        self.lbl_bgm_status.configure(
+                            text=f"✅ 批量处理全部完成！成功 {len(succ)} / {tot_n} 个{skip_note}",
+                            text_color=COLOR_SUCCESS
+                        )
+                        self.show_toast(f"✅ 批量处理完成：{len(succ)} 个成功！")
+                    else:
+                        self.bgm_prog_bar.set(1.0)
+                        self.lbl_bgm_status.configure(
+                            text=f"⚠ 批量完成：成功 {len(succ)} · 跳过 {len(skp)} · 失败 {len(fld)}",
+                            text_color=COLOR_WARNING
+                        )
+                        self.show_toast(f"⚠ 批量完成：成功 {len(succ)} 个，失败 {len(fld)} 个")
 
             self.safe_after(_done)
 
@@ -5021,26 +5565,46 @@ class CPMovieApp(ctk.CTk):
 
     def _on_bgm_cancel(self):
         if getattr(self, "is_bgm_processing", False):
-            self.lbl_bgm_status.configure(text="⏳ 正在安全终止处理任务...", text_color=COLOR_WARNING)
+            self.lbl_bgm_status.configure(text="⏳ 正在安全终止当前及后续队列任务...", text_color=COLOR_WARNING)
             self.btn_bgm_cancel.configure(state="disabled")
             self.bgm_processor.cancel()
 
+    def _get_bgm_selected_or_latest_output(self) -> str:
+        if hasattr(self, "bgm_listbox"):
+            sel = self.bgm_listbox.curselection()
+            if sel:
+                idx = sel[0]
+                if 0 <= idx < len(self.bgm_queue):
+                    it = self.bgm_queue[idx]
+                    out_p = it.get("output", "")
+                    if out_p and os.path.exists(out_p):
+                        return out_p
+        for it in reversed(getattr(self, "bgm_queue", [])):
+            out_p = it.get("output", "")
+            if out_p and os.path.exists(out_p):
+                return out_p
+        return getattr(self, "last_bgm_output", "") or (
+            self.entry_bgm_output.get().strip() if hasattr(self, "entry_bgm_output") else ""
+        )
+
     def _on_bgm_open_output_file(self):
-        f = getattr(self, "last_bgm_output", "") or self.entry_bgm_output.get().strip()
+        f = self._get_bgm_selected_or_latest_output()
         if f and os.path.exists(f):
             os.startfile(os.path.abspath(f))
         else:
             messagebox.showinfo("提示", "输出文件尚未生成或已被移动。")
 
     def _on_bgm_open_output_dir(self):
-        f = getattr(self, "last_bgm_output", "") or self.entry_bgm_output.get().strip()
+        f = self._get_bgm_selected_or_latest_output()
         if f and os.path.exists(f):
             os.system(f'explorer /select,"{os.path.abspath(f)}"')
+        elif hasattr(self, "entry_bgm_batch_dir") and self.entry_bgm_batch_dir.get().strip() and os.path.exists(self.entry_bgm_batch_dir.get().strip()):
+            os.startfile(os.path.abspath(self.entry_bgm_batch_dir.get().strip()))
         elif f and os.path.exists(os.path.dirname(f)):
             os.startfile(os.path.dirname(os.path.abspath(f)))
 
     def _on_send_bgm_to_publish(self):
-        f = getattr(self, "last_bgm_output", "") or self.entry_bgm_output.get().strip()
+        f = self._get_bgm_selected_or_latest_output()
         if f and os.path.exists(f):
             self.last_merged_file = f
             if hasattr(self, "entry_pub_video"):
