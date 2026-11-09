@@ -612,6 +612,15 @@ class CPMovieApp(ctk.CTk):
                 frame.pack(fill="both", expand=True)
             else:
                 frame.pack_forget()
+        if page_id == "settings" and hasattr(self, "settings_scroll"):
+            try:
+                self.settings_scroll.after_idle(
+                    lambda: self.settings_scroll._parent_canvas.configure(
+                        scrollregion=self.settings_scroll._parent_canvas.bbox("all")
+                    )
+                )
+            except Exception:
+                pass
 
         # 侧边栏高亮：macOS 暖柔珊瑚选态 (#e8ded9 底 + #a5292e 粗体文字)
         for pid, btn in self.nav_buttons.items():
@@ -6768,21 +6777,35 @@ class CPMovieApp(ctk.CTk):
 
         scroll_settings = ctk.CTkScrollableFrame(page, fg_color="transparent", corner_radius=0)
         scroll_settings.pack(fill="both", expand=True)
+        self.settings_scroll = scroll_settings
         scroll_settings.grid_columnconfigure(0, weight=1)
         scroll_settings.grid_columnconfigure(1, weight=0)
         scroll_settings.grid_columnconfigure(2, weight=1)
 
-        # 居中限制最大阅读宽度 (Settings.css: max-width: 840px; margin: 0 auto;)
-        col_wrap = ctk.CTkFrame(scroll_settings, fg_color="transparent", width=800)
-        col_wrap.grid(row=0, column=1, sticky="n", pady=(0, 24))
+        # 居中限制最大阅读宽度 (Settings.css: max-width: 820px; margin: 0 auto;)
+        # 注意：绝不能直接覆写 scroll_settings 的 <Configure> 事件，否则会覆盖 CTkScrollableFrame 更新 scrollregion 的内部绑定导致无法滚动！
+        col_wrap = ctk.CTkFrame(scroll_settings, fg_color="transparent")
+        col_wrap.grid(row=0, column=1, sticky="n", pady=(0, 28))
+
+        settings_width_spacer = ctk.CTkFrame(col_wrap, height=1, width=760, fg_color="transparent")
+        settings_width_spacer.pack(fill="x")
 
         def _on_settings_resize(event):
             w = event.width
             if w > 300:
-                target_w = min(820, max(560, w - 48))
-                if col_wrap.cget("width") != target_w:
-                    col_wrap.configure(width=target_w)
-        scroll_settings.bind("<Configure>", _on_settings_resize)
+                target_w = min(780, max(580, w - 72))
+                try:
+                    if int(settings_width_spacer.cget("width")) != target_w:
+                        settings_width_spacer.configure(width=target_w)
+                except Exception:
+                    pass
+                try:
+                    scroll_settings._parent_canvas.configure(
+                        scrollregion=scroll_settings._parent_canvas.bbox("all")
+                    )
+                except Exception:
+                    pass
+        page.bind("<Configure>", _on_settings_resize, add="+")
 
         # 1. 页面大标题 (.settings-header)
         header = ctk.CTkFrame(col_wrap, fg_color="transparent")
@@ -7085,6 +7108,13 @@ class CPMovieApp(ctk.CTk):
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_save_app_settings_btn
         ).pack(side="right")
+
+        scroll_settings.after(
+            120,
+            lambda: scroll_settings._parent_canvas.configure(
+                scrollregion=scroll_settings._parent_canvas.bbox("all")
+            )
+        )
 
     def _update_conc_chips_visual(self, active_c: int):
         if not hasattr(self, "conc_chip_buttons"):
