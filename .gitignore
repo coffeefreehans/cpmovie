@@ -31,6 +31,7 @@ cache/
 test_*.jpg
 test_out*.jpg
 test_new_thumbnail.jpg
+scratch/
 
 # IDE / Editor configs
 .vscode/

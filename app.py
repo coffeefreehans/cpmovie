@@ -259,7 +259,7 @@ class CPMovieApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("CPMovie Studio - 短剧出海下载与长片工坊 v2.0")
+        self.title("CPMovie Studio - 短剧出海下载与长片工坊 v2.2")
         self.geometry("1260x860")
         self.minsize(1100, 720)
         self.configure(fg_color=COLOR_BG)
@@ -562,7 +562,7 @@ class CPMovieApp(ctk.CTk):
         ver_row = ctk.CTkFrame(bot_footer, fg_color="transparent")
         ver_row.pack(fill="x", padx=8, pady=(8, 0))
         ctk.CTkLabel(ver_row, text="CPMovie Studio", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_LIGHT).pack(side="left")
-        ctk.CTkLabel(ver_row, text="v2.1", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_LIGHT).pack(side="right")
+        ctk.CTkLabel(ver_row, text="v2.2", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_LIGHT).pack(side="right")
 
         # 右侧主内容暖白纸感画布
         self.main_content = ctk.CTkFrame(self, corner_radius=0, fg_color=COLOR_BG)
