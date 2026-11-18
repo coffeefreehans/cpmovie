@@ -4,6 +4,7 @@ import sys
 import re
 import time
 import json
+import wave
 import shutil
 import threading
 import subprocess
@@ -56,6 +57,53 @@ def suggest_bgm_output_path(
     stem = re.sub(r"_(?:去音乐|换音乐)$", "", stem)
     ext = ext or ".mp4"
     return os.path.join(target_dir, f"{stem}{suffix}{ext}")
+
+
+def ensure_builtin_ambient_bgm(duration_sec: float = 32.0) -> str:
+    """生成并缓存一段纯数学合成的零版权柔和氛围铺底音垫 (.wav)，可无限无缝循环。"""
+    cache_dir = os.path.join(get_user_data_dir(), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    out_path = os.path.join(cache_dir, "builtin_ambient_pad_v1.wav")
+    if os.path.isfile(out_path) and os.path.getsize(out_path) > 1024 * 100:
+        return out_path
+
+    sr = 44100
+    n = int(sr * max(12.0, duration_sec))
+    t = np.linspace(0.0, float(n) / sr, n, endpoint=False, dtype=np.float32)
+
+    # 柔和影视氛围和弦频点（确保周期与 duration 整数对齐以无缝循环）
+    base_freqs = [146.83, 220.00, 293.66, 369.99, 440.00]
+    left = np.zeros(n, dtype=np.float32)
+    right = np.zeros(n, dtype=np.float32)
+    for idx, f0 in enumerate(base_freqs):
+        # 对齐整数周期防止首尾跳转咔嗒声
+        cycles = max(1, int(round(f0 * (n / sr))))
+        freq_exact = cycles * (sr / float(n))
+        lfo_cycles = idx + 2
+        lfo = 0.65 + 0.35 * np.sin(2.0 * np.pi * (lfo_cycles * (sr / float(n))) * t + idx * 1.1)
+        amp = 0.14 / (idx + 1.0)
+        left += amp * lfo * np.sin(2.0 * np.pi * freq_exact * t + idx * 0.4)
+        right += amp * lfo * np.sin(2.0 * np.pi * freq_exact * t + idx * 0.4 + 0.45)
+
+    # 叠入极轻微平滑低通环境底息增强自然空间感（向量化瞬间完成）
+    rng = np.random.default_rng(20261115)
+    kernel = np.ones(24, dtype=np.float32) / 24.0
+    raw_n_l = np.convolve(rng.normal(0.0, 0.004, n).astype(np.float32), kernel, mode="same")
+    raw_n_r = np.convolve(rng.normal(0.0, 0.004, n).astype(np.float32), kernel, mode="same")
+    left = np.clip(left + raw_n_l, -0.8, 0.8)
+    right = np.clip(right + raw_n_r, -0.8, 0.8)
+
+    stereo = np.stack([left, right], axis=1)
+    pcm = (np.clip(stereo, -0.95, 0.95) * 32767.0).astype("<i2")
+
+    tmp_path = out_path + f".tmp_{os.getpid()}"
+    with wave.open(tmp_path, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+    os.replace(tmp_path, out_path)
+    return out_path
 
 
 def get_vocal_model_dir() -> str:
@@ -340,6 +388,9 @@ class AudioBGMProcessor:
         fade_out_sec: float,
         normalize_audio: bool,
         use_pcm_pipe: bool,
+        extra_audio_filter: Optional[str] = None,
+        audio_noise_db: float = 0.0,
+        audio_noise_seed: int = 12345,
     ) -> list:
         cmd = [FFMPEG_PATH, "-y", "-v", "error", "-i", input_video]
 
@@ -378,7 +429,7 @@ class AudioBGMProcessor:
         if mode == "replace" and bgm_idx is not None:
             if media_info.get("has_audio", True):
                 filters.append(f"{base_a_label}{voc_chain}[voc]")
-                bgm_parts = [f"aresample={MDX_SAMPLE_RATE}", f"aformat=channel_layouts=stereo", f"volume={bgm_volume:.3f}"]
+                bgm_parts = [f"aresample={MDX_SAMPLE_RATE}", "aformat=channel_layouts=stereo", f"volume={bgm_volume:.3f}"]
                 if duration > 1.0:
                     fade_in_d = min(1.0, max(0.2, duration * 0.1))
                     bgm_parts.append(f"afade=t=in:st=0:d={fade_in_d:.2f}")
@@ -386,26 +437,37 @@ class AudioBGMProcessor:
                         st = max(0.0, duration - fade_out_sec)
                         bgm_parts.append(f"afade=t=out:st={st:.2f}:d={fade_out_sec:.2f}")
                 filters.append(f"[{bgm_idx}:a]{','.join(bgm_parts)}[bgm]")
-                mix_tail = "amix=inputs=2:duration=first:dropout_transition=0:normalize=0"
-                if normalize_audio:
-                    mix_tail += ",loudnorm=I=-16:TP=-1.5:LRA=11"
-                else:
-                    mix_tail += ",alimiter=limit=0.96"
-                filters.append(f"[voc][bgm]{mix_tail}[aout]")
+                filters.append("[voc][bgm]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix_pre]")
             else:
                 # 静音视频纯配乐模式
                 bgm_parts = [f"aresample={MDX_SAMPLE_RATE}", "aformat=channel_layouts=stereo", f"volume={bgm_volume:.3f}"]
                 if duration > 1.0 and fade_out_sec > 0.0 and duration > fade_out_sec + 0.5:
                     st = max(0.0, duration - fade_out_sec)
                     bgm_parts.append(f"afade=t=out:st={st:.2f}:d={fade_out_sec:.2f}")
-                filters.append(f"[{bgm_idx}:a]{','.join(bgm_parts)}[aout]")
+                filters.append(f"[{bgm_idx}:a]{','.join(bgm_parts)}[amix_pre]")
         else:
-            tail = voc_chain
-            if normalize_audio:
-                tail += ",loudnorm=I=-16:TP=-1.5:LRA=11"
-            else:
-                tail += ",alimiter=limit=0.96"
-            filters.append(f"{base_a_label}{tail}[aout]")
+            filters.append(f"{base_a_label}{voc_chain}[amix_pre]")
+
+        # 统一收尾链：可选附加音频防重滤波 + 掩蔽底噪 + 响度控制/限幅
+        cur_label = "[amix_pre]"
+        fx_clean = (extra_audio_filter or "").strip()
+        if fx_clean:
+            filters.append(f"{cur_label}{fx_clean}[afx]")
+            cur_label = "[afx]"
+
+        tail_norm = "loudnorm=I=-14:TP=-1.5:LRA=11" if normalize_audio else "alimiter=limit=0.96"
+        if float(audio_noise_db or 0.0) < 0.0:
+            amp = 10.0 ** (float(audio_noise_db) / 20.0)
+            filters.append(
+                f"anoisesrc=c=white:a={amp:.8f}:r=48000:seed={int(audio_noise_seed) or 12345},"
+                "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[anz]"
+            )
+            filters.append(
+                f"{cur_label}[anz]amix=inputs=2:duration=first:dropout_transition=0:weights=1 {amp:.8f},"
+                f"{tail_norm},aresample=async=1:first_pts=0[aout]"
+            )
+        else:
+            filters.append(f"{cur_label}{tail_norm}[aout]")
 
         cmd.extend(["-filter_complex", ";".join(filters)])
 
@@ -444,6 +506,12 @@ class AudioBGMProcessor:
         if out_ext in (".mp4", ".mov", ".m4a"):
             cmd.extend(["-movflags", "+faststart"])
 
+        # 统一清空容器元数据：BGM 阶段是最后一道封装，上游若做过指纹清洗，
+        # 这里重新封装会把 encoder/creation_time 又写回去，等于前功尽弃。
+        # -map_metadata -1 只能清继承来的标签，muxer 自己写的 "encoder: Lavf..." 必须靠
+        # -fflags +bitexact 抑制（bitexact = 不写任何非确定性标识）。
+        cmd.extend(["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"])
+
         cmd.append(temp_output)
         return cmd
 
@@ -462,6 +530,9 @@ class AudioBGMProcessor:
         progress_callback: Optional[Callable[[float, str], None]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
         _reset_cancel: bool = True,
+        extra_audio_filter: Optional[str] = None,
+        audio_noise_db: float = 0.0,
+        audio_noise_seed: int = 12345,
     ) -> bool:
         """处理单个视频或音频文件的背景音乐消除或替换，支持实时进度回调与中途取消。"""
         if _reset_cancel:
@@ -586,6 +657,9 @@ class AudioBGMProcessor:
                     normalize_audio=normalize_audio,
                     progress_callback=progress_callback,
                     log_callback=log_callback,
+                    extra_audio_filter=extra_audio_filter,
+                    audio_noise_db=audio_noise_db,
+                    audio_noise_seed=audio_noise_seed,
                 )
             else:
                 return self._run_direct_ffmpeg_pipeline(
@@ -603,6 +677,9 @@ class AudioBGMProcessor:
                     normalize_audio=normalize_audio,
                     progress_callback=progress_callback,
                     log_callback=log_callback,
+                    extra_audio_filter=extra_audio_filter,
+                    audio_noise_db=audio_noise_db,
+                    audio_noise_seed=audio_noise_seed,
                 )
         finally:
             if os.path.exists(temp_output):
@@ -626,6 +703,9 @@ class AudioBGMProcessor:
         normalize_audio: bool,
         progress_callback: Optional[Callable[[float, str], None]],
         log_callback: Optional[Callable[[str], None]],
+        extra_audio_filter: Optional[str] = None,
+        audio_noise_db: float = 0.0,
+        audio_noise_seed: int = 12345,
     ) -> bool:
         duration = float(media_info.get("duration") or 0.0)
         est_samples = max(1, int(duration * MDX_SAMPLE_RATE)) if duration > 0 else 0
@@ -662,6 +742,9 @@ class AudioBGMProcessor:
             fade_out_sec=fade_out_sec,
             normalize_audio=normalize_audio,
             use_pcm_pipe=True,
+            extra_audio_filter=extra_audio_filter,
+            audio_noise_db=audio_noise_db,
+            audio_noise_seed=audio_noise_seed,
         )
 
         _log(f"[执行] 启动流式 AI 人声分离与无损封装 (预计总时长: {self._fmt_dur(duration)})")
@@ -872,6 +955,9 @@ class AudioBGMProcessor:
         normalize_audio: bool,
         progress_callback: Optional[Callable[[float, str], None]],
         log_callback: Optional[Callable[[str], None]],
+        extra_audio_filter: Optional[str] = None,
+        audio_noise_db: float = 0.0,
+        audio_noise_seed: int = 12345,
     ) -> bool:
         duration = float(media_info.get("duration") or 0.0)
 
@@ -902,6 +988,9 @@ class AudioBGMProcessor:
             fade_out_sec=fade_out_sec,
             normalize_audio=normalize_audio,
             use_pcm_pipe=False,
+            extra_audio_filter=extra_audio_filter,
+            audio_noise_db=audio_noise_db,
+            audio_noise_seed=audio_noise_seed,
         )
         # Switch -v error to -v info only if we want progress, or insert -progress / -stats
         mux_cmd = [mux_cmd[0], "-y", "-stats", "-v", "warning"] + mux_cmd[4:]

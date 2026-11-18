@@ -2,12 +2,13 @@ import sys
 import os
 import re
 import json
+import html as html_lib
 import urllib.parse
 import subprocess
 import requests
 import io
 from PIL import Image
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional, Tuple, Any
 
 from Crypto.Cipher import AES
 import time
@@ -823,8 +824,20 @@ def fetch_category_list(category: str = "hot", page: int = 1, timeout: int = 5) 
     data = fetch_category_data(category, genre="", page=page, timeout=timeout)
     return data.get("items", [])
 
+def _decode_json_str_literal(raw: str) -> str:
+    if not raw:
+        return ""
+    try:
+        return str(json.loads(f'"{raw}"')).strip()
+    except Exception:
+        return raw.replace(r"\n", " ").replace(r'\"', '"').strip()
+
+
+_DRAMA_PLOT_CACHE: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+
 def fetch_series_detail(series_id: str, timeout: int = 8) -> Dict:
-    """拉取整部剧的详细信息、官方开放集数与完整分集 vid 列表"""
+    """拉取整部剧的详细信息、官方开放集数、剧情简介与完整分集 vid 列表"""
     url = f"{SITE_ORIGIN}/player/{series_id}"
     try:
         html = _fetch_html(url, timeout=timeout)
@@ -841,11 +854,26 @@ def fetch_series_detail(series_id: str, timeout: int = 8) -> Dict:
         name_m = re.search(r'"series_name"\s*:\s*"([^"]+)"', html)
         cover_m = re.search(r'"series_cover"\s*:\s*"([^"]+)"', html)
         vids_m = re.search(r'"vid_list"\s*:\s*\[([^\]]*)\]', html)
-        access_m = re.search(r'"accessible_episode_cnt"\s*:\s*(\d+)', html)
+        intro_m = re.search(r'"series_intro"\s*:\s*"((?:[^"\\]|\\.)*)"', html)
+        desc_m = re.search(r'"description"\s*:\s*"((?:[^"\\]|\\.)*)"', html)
+        tags_m = re.search(r'"tags"\s*:\s*\[([^\]]*)\]', html)
 
         raw_title = name_m.group(1) if name_m else f"短剧_{series_id}"
         title = clean_title(raw_title)
         cover = cover_m.group(1).replace(r'\u002F', '/') if cover_m else ""
+
+        intro = _decode_json_str_literal(intro_m.group(1)) if intro_m else ""
+        if not intro and desc_m:
+            d_txt = _decode_json_str_literal(desc_m.group(1))
+            d_txt = re.sub(r'^[^。]*?在线观看。', '', d_txt).strip()
+            intro = d_txt
+
+        tags: List[str] = []
+        if tags_m:
+            for t_raw in re.findall(r'"((?:[^"\\]|\\.)+)"', tags_m.group(1)):
+                t_val = _decode_json_str_literal(t_raw)
+                if t_val and t_val not in tags:
+                    tags.append(t_val)
 
         vids = []
         if vids_m:
@@ -858,6 +886,8 @@ def fetch_series_detail(series_id: str, timeout: int = 8) -> Dict:
             "series_id": series_id,
             "title": title,
             "cover": cover,
+            "intro": intro,
+            "tags": tags,
             "total": len(vids),
             "accessible_count": accessible_count,
             "vids": vids
@@ -865,6 +895,111 @@ def fetch_series_detail(series_id: str, timeout: int = 8) -> Dict:
     except Exception as e:
         print(f"[HongguoAPI] 抓取剧集详情异常: {e}")
         return {}
+
+
+def _search_web_plot_snippets(clean_q: str, timeout: int = 6) -> str:
+    """当红果片库未查到剧集简介时，从搜索引擎抓取该剧的公开剧情梗概片段。"""
+    if not clean_q:
+        return ""
+    try:
+        q = urllib.parse.quote(f"{clean_q} 短剧 剧情简介")
+        url = f"https://www.baidu.com/s?wd={q}"
+        r = requests.get(url, headers=HEADERS, timeout=timeout)
+        if r.status_code != 200 or not r.text:
+            return ""
+        blocks = re.findall(r'<div class="result c-container[^>]*>(.*?)</div>\s*</div>', r.text, flags=re.S)
+        if not blocks:
+            blocks = re.findall(r'<div[^>]*class="[^"]*c-abstract[^"]*"[^>]*>(.*?)</div>', r.text, flags=re.S)
+        # 提取剧名中的核心关键词片段用于相关度校验，避免混入无关搜索广告
+        core_tokens = [tok for tok in re.split(r"[\s：:，,、·\-]+", clean_q) if len(tok) >= 2]
+        snippets: List[str] = []
+        for b in blocks[:8]:
+            txt = re.sub(r"<[^>]+>", " ", b)
+            txt = re.sub(r"\s+", " ", html_lib.unescape(txt)).strip()
+            if len(txt) < 18:
+                continue
+            if core_tokens and not any(tok in txt for tok in core_tokens):
+                continue
+            if txt not in snippets:
+                snippets.append(txt[:160])
+            if len(snippets) >= 3:
+                break
+        return " | ".join(snippets)[:360]
+    except Exception:
+        return ""
+
+
+def fetch_drama_plot_online(drama_title: str = "", series_id: str = "", timeout: int = 6) -> Dict[str, Any]:
+    """
+    联网获取短剧真实剧情简介与题材标签：
+    1. 优先通过 series_id 拉取红果详情页官方 series_intro 与 tags；
+    2. 无 series_id 时按剧名检索红果片库匹配后拉取简介；
+    3. 若红果未收录则通过百度搜索公开剧情梗概作为补充。
+    """
+    clean_q = re.sub(r"[《》【】\[\]()（）]", "", (drama_title or "")).strip()
+    sid = (series_id or "").strip()
+    cache_key = (sid, clean_q)
+    if cache_key in _DRAMA_PLOT_CACHE:
+        return dict(_DRAMA_PLOT_CACHE[cache_key])
+
+    intro = ""
+    tags: List[str] = []
+    source = ""
+
+    # 1. 直接按 series_id 拉取红果官方详情
+    if sid:
+        det = fetch_series_detail(sid, timeout=timeout)
+        intro = (det.get("intro") or "").strip()
+        tags = list(det.get("tags") or [])
+        if intro:
+            source = "hongguo_detail"
+
+    # 2. 按剧名搜索红果并拉取匹配剧集的官方简介
+    if not intro and clean_q:
+        try:
+            sr = search_hongguo(clean_q, page=1, timeout=timeout)
+            items = sr.get("items") or []
+            best = None
+            norm_q = re.sub(r"[\W_]+", "", clean_q).lower()
+            for it in items:
+                it_t = re.sub(r"[\W_]+", "", it.get("title", "")).lower()
+                if it_t == norm_q:
+                    best = it
+                    break
+                if best is None and norm_q and (norm_q in it_t or it_t in norm_q):
+                    best = it
+            if best is None and items:
+                best = items[0]
+            if best and best.get("series_id"):
+                matched_sid = str(best["series_id"])
+                if not tags:
+                    tags = list(best.get("tags") or [])
+                det = fetch_series_detail(matched_sid, timeout=timeout)
+                intro = (det.get("intro") or "").strip()
+                if det.get("tags"):
+                    tags = list(dict.fromkeys(tags + list(det["tags"])))
+                sid = sid or matched_sid
+                if intro:
+                    source = "hongguo_search"
+        except Exception:
+            pass
+
+    # 3. 公开网页搜索剧情简介兜底
+    if not intro and clean_q:
+        web_intro = _search_web_plot_snippets(clean_q, timeout=timeout)
+        if web_intro:
+            intro = web_intro
+            source = "web_search"
+
+    result = {
+        "series_id": sid,
+        "intro": intro,
+        "tags": tags,
+        "source": source,
+    }
+    if intro or tags:
+        _DRAMA_PLOT_CACHE[cache_key] = dict(result)
+    return result
 
 def fetch_episode_stream_info(series_id: str, vid: str, timeout: int = 8) -> Dict:
     """

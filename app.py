@@ -5,6 +5,8 @@ if '--login-webview' in sys.argv:
     run_login_webview()
     sys.exit(0)
 
+import shutil
+import subprocess
 import time
 import webbrowser
 from datetime import datetime, timedelta
@@ -13,7 +15,7 @@ import queue
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
-from typing import List, Dict, Optional, Set, Any
+from typing import List, Dict, Optional, Set, Any, Tuple
 
 import customtkinter as ctk
 from PIL import Image, ImageTk, ImageDraw, ImageOps
@@ -296,8 +298,10 @@ class CPMovieApp(ctk.CTk):
         # 默认保存路径与持久化常规设置加载
         self.default_download_dir = os.path.join(current_dir, "downloads")
         self.default_output_dir = os.path.join(current_dir, "output")
-        self.default_materials_dir = os.path.join(self.default_output_dir, "materials")
+        self.default_cover_export_dir = os.path.join(self.default_output_dir, "covers")
+        self.default_materials_dir = self.default_cover_export_dir
         self.last_materials_dir = ""
+        self._last_cover_export_file = ""
         self._load_app_settings()
 
         # 收藏夹持久化
@@ -674,6 +678,15 @@ class CPMovieApp(ctk.CTk):
             self._sync_bgm_page_on_open()
         elif page_id == "thumb":
             self._sync_drama_to_thumb_ui()
+            if hasattr(self, "thumb_ctrl_scroll"):
+                try:
+                    self.thumb_ctrl_scroll.after_idle(
+                        lambda: self.thumb_ctrl_scroll._parent_canvas.configure(
+                            scrollregion=self.thumb_ctrl_scroll._parent_canvas.bbox("all")
+                        )
+                    )
+                except Exception:
+                    pass
             self.safe_after(self._on_generate_thumbnail)
         elif page_id == "seo":
             self._sync_drama_to_seo_ui()
@@ -764,6 +777,27 @@ class CPMovieApp(ctk.CTk):
             return os.path.join(self.default_download_dir, safe_t)
         return self.default_download_dir
 
+    def get_cover_export_dir(self) -> str:
+        """获取爆款封面工坊（提示词、海报、1280x720封面）的统一导出目录"""
+        d = (getattr(self, "default_cover_export_dir", "") or "").strip()
+        if d:
+            return d
+        out_d = getattr(self, "default_output_dir", "") or os.path.join(self.default_download_dir, "output")
+        return os.path.join(out_d, "covers")
+
+    def get_drama_cover_export_dir(self, drama_title: str = "") -> str:
+        """获取指定短剧的封面素材专属导出子目录（<导出封面目录>/<剧名>）"""
+        root_dir = self.get_cover_export_dir()
+        raw_title = (
+            (drama_title or "").strip()
+            or (getattr(self, "current_drama_title", "") or "").strip()
+            or (self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else "")
+        )
+        safe_title = clean_title(raw_title) if raw_title else ""
+        if safe_title:
+            return os.path.join(root_dir, safe_title)
+        return root_dir
+
 
     # =========================================================================
     # 全局设置持久化与收藏夹核心方法
@@ -773,7 +807,8 @@ class CPMovieApp(ctk.CTk):
         default_settings = {
             "download_dir": os.path.join(current_dir, "downloads"),
             "output_dir": os.path.join(current_dir, "output"),
-            "materials_dir": os.path.join(current_dir, "output", "materials"),
+            "cover_export_dir": os.path.join(current_dir, "output", "covers"),
+            "materials_dir": os.path.join(current_dir, "output", "covers"),
             "max_concurrency": 3,
             "thumb_show_main_title": True,
             "thumb_show_sub_title": True,
@@ -791,7 +826,15 @@ class CPMovieApp(ctk.CTk):
         if cfg.get("download_dir"):
             self.default_download_dir = cfg["download_dir"]
         self.default_output_dir = cfg.get("output_dir", os.path.join(self.default_download_dir, "output"))
-        self.default_materials_dir = self.default_download_dir
+        cover_dir = (cfg.get("cover_export_dir") or "").strip()
+        if not cover_dir:
+            old_mat = (cfg.get("materials_dir") or "").strip()
+            if old_mat and os.path.normpath(old_mat) != os.path.normpath(self.default_download_dir):
+                cover_dir = old_mat
+            else:
+                cover_dir = os.path.join(self.default_output_dir, "covers")
+        self.default_cover_export_dir = cover_dir
+        self.default_materials_dir = cover_dir
         if cfg.get("max_concurrency") and hasattr(self, "download_mgr"):
             try:
                 c = int(cfg["max_concurrency"])
@@ -817,7 +860,7 @@ class CPMovieApp(ctk.CTk):
         try:
             os.makedirs(self.default_download_dir, exist_ok=True)
             os.makedirs(self.default_output_dir, exist_ok=True)
-            os.makedirs(self.default_materials_dir, exist_ok=True)
+            os.makedirs(self.default_cover_export_dir, exist_ok=True)
         except Exception:
             pass
 
@@ -825,12 +868,14 @@ class CPMovieApp(ctk.CTk):
         """双重保险持久化保存常规全局配置（写入操作系统用户级持久化目录与本地 cache）"""
         dl_dir = getattr(self, "default_download_dir", os.path.join(current_dir, "downloads"))
         out_dir = getattr(self, "default_output_dir", os.path.join(dl_dir, "output"))
-        self.default_materials_dir = dl_dir
+        cover_dir = self.get_cover_export_dir()
+        self.default_materials_dir = cover_dir
         cfg = load_json_config("app_settings.json", {})
         cfg.update({
             "download_dir": dl_dir,
             "output_dir": out_dir,
-            "materials_dir": dl_dir,
+            "cover_export_dir": cover_dir,
+            "materials_dir": cover_dir,
             "max_concurrency": getattr(self.download_mgr, "max_concurrency", 3) if hasattr(self, "download_mgr") else 3
         })
         if hasattr(self, "chk_show_main_title"):
@@ -1274,6 +1319,8 @@ class CPMovieApp(ctk.CTk):
             return
         if not self.current_drama_title:
             return
+        if getattr(self, "_last_loaded_thumb_drama", "") == self.current_drama_title:
+            return
 
         self.thumb_drama_lbl.configure(text=f"📺 《{self.current_drama_title}》")
         if hasattr(self, "combo_thumb_drama"):
@@ -1295,15 +1342,31 @@ class CPMovieApp(ctk.CTk):
                 self.entry_thumb_badge_text.delete(0, "end")
                 self.entry_thumb_badge_text.insert(0, default_badge)
 
-        # 完全由 AI 根据选定短剧自动分析人设与爆点并生成专属生图提示词
-        matched_style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(self.current_drama_title)
-        self._current_thumb_ai_style = matched_style
+        # 重置并自动根据当前短剧 AI 生成主/副标题与 3D 艺术字生图提示词
+        self._thumb_sub_manual_edited = False
+        self._sub_regen_counter = 0
+        self._thumb_prompt_manual_edited = False
         self._prompt_regen_counter = 0
-        self._set_thumb_prompt_text(cn_prompt)
+
+        if hasattr(self, "_sync_subtitle_from_title"):
+            self._sync_subtitle_from_title(allow_llm=False, variant_idx=0)
+
+        if hasattr(self, "_sync_prompt_from_title_settings"):
+            self._sync_prompt_from_title_settings(allow_llm=False, variant_idx=0)
+        else:
+            matched_style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(
+                self.current_drama_title, allow_llm=False
+            )
+            self._current_thumb_ai_style = matched_style
+            self._last_thumb_en_prompt = en_prompt
+            self._last_auto_thumb_prompt = cn_prompt
+            self._set_thumb_prompt_text(cn_prompt)
 
         # 换剧时重置上一部剧的背景与旧立绘缓存
         self.custom_ai_bg = None
         self.char_img_obj = None
+        if hasattr(self, "_update_thumb_ai_status_label"):
+            self._update_thumb_ai_status_label()
 
         series_id = self.current_drama_id
         cutout_cache = os.path.join(self.lib_cache_dir, f"{series_id}_cutout.png") if series_id else ""
@@ -1319,19 +1382,21 @@ class CPMovieApp(ctk.CTk):
         if cutout_cache and os.path.exists(cutout_cache):
             try:
                 self.char_img_obj = Image.open(cutout_cache).convert("RGBA")
-                self.lbl_char_status.configure(
-                    text=f"✅ 已载入《{self.current_drama_title}》AI 纯净透明立体立绘",
-                    text_color=COLOR_SUCCESS
-                )
+                if hasattr(self, "lbl_char_status"):
+                    self.lbl_char_status.configure(
+                        text=f"✅ 已载入《{self.current_drama_title}》AI 纯净透明立体立绘",
+                        text_color=COLOR_SUCCESS
+                    )
             except Exception:
                 pass
         elif best_cover:
             try:
                 self.char_img_obj = Image.open(best_cover).convert("RGBA")
-                self.lbl_char_status.configure(
-                    text=f"🤖 正在后台进行 AI 角色抠图提取 (请稍候)...",
-                    text_color=COLOR_ACCENT
-                )
+                if hasattr(self, "lbl_char_status"):
+                    self.lbl_char_status.configure(
+                        text=f"🤖 正在后台进行 AI 角色抠图提取 (请稍候)...",
+                        text_color=COLOR_ACCENT
+                    )
                 self._auto_rembg_in_background(best_cover, cutout_cache)
             except Exception:
                 pass
@@ -1347,16 +1412,17 @@ class CPMovieApp(ctk.CTk):
                 def _apply():
                     if self.current_drama_title == target_title:
                         self.char_img_obj = res
-                        self.lbl_char_status.configure(
-                            text=f"✅ AI 角色抠图完成！已升级为纯净立体立绘",
-                            text_color=COLOR_SUCCESS
-                        )
+                        if hasattr(self, "lbl_char_status"):
+                            self.lbl_char_status.configure(
+                                text=f"✅ AI 角色抠图完成！已升级为纯净立体立绘",
+                                text_color=COLOR_SUCCESS
+                            )
                         self._on_generate_thumbnail()
                         self.show_toast("✨ AI 角色抠图完成，已升级为高冲击立体立绘！")
                 self.safe_after(_apply)
             except Exception:
                 def _fail():
-                    if self.current_drama_title == target_title:
+                    if self.current_drama_title == target_title and hasattr(self, "lbl_char_status"):
                         self.lbl_char_status.configure(
                             text="✅ 已应用电影级自然羽化融合效果",
                             text_color=COLOR_SUCCESS
@@ -3874,9 +3940,21 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkFrame(right_frame, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=22)
 
+        # 板块 3 预先锚定在底部，保证小窗口高度下“开始拼接”按钮永不被挤出视口
+        exec_sec = ctk.CTkFrame(right_frame, fg_color="transparent")
+        exec_sec.pack(side="bottom", fill="x", padx=22, pady=(6, 10))
+        ctk.CTkFrame(right_frame, height=1, fg_color=COLOR_BORDER_MUTED).pack(side="bottom", fill="x", padx=22)
+
+        right_scroll = ctk.CTkScrollableFrame(
+            right_frame, fg_color="transparent",
+            scrollbar_button_color=COLOR_BORDER,
+            scrollbar_button_hover_color=COLOR_BORDER_STRONG
+        )
+        right_scroll.pack(fill="both", expand=True, padx=4, pady=(2, 0))
+
         # 板块 1: 拼接模式与背景音乐版权防护
-        mode_sec = ctk.CTkFrame(right_frame, fg_color="transparent")
-        mode_sec.pack(fill="x", padx=22, pady=8)
+        mode_sec = ctk.CTkFrame(right_scroll, fg_color="transparent")
+        mode_sec.pack(fill="x", padx=18, pady=8)
 
         ctk.CTkLabel(mode_sec, text="拼接模式", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
         self.combo_mode = ctk.CTkOptionMenu(
@@ -3898,16 +3976,25 @@ class CPMovieApp(ctk.CTk):
         self.sw_remove_bgm = ctk.CTkCheckBox(
             mode_sec,
             text="消除背景音乐 (保留人声，防 YouTube 版权)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold")
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            command=self._on_toggle_definger
         )
         self.sw_remove_bgm.select()
         self.sw_remove_bgm.pack(anchor="w", pady=(7, 0))
 
-        ctk.CTkFrame(right_frame, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=22)
+        self.sw_ambient_bed = ctk.CTkCheckBox(
+            mode_sec,
+            text="去音乐后铺轻氛围底乐 (遮盖漏音·保听感)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_ambient_bed.select()
+        self.sw_ambient_bed.pack(anchor="w", pady=(5, 0))
+
+        ctk.CTkFrame(right_scroll, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=18)
 
         # 板块 2: 防搬运调优
-        opt_sec = ctk.CTkFrame(right_frame, fg_color="transparent")
-        opt_sec.pack(fill="x", padx=22, pady=8)
+        opt_sec = ctk.CTkFrame(right_scroll, fg_color="transparent")
+        opt_sec.pack(fill="x", padx=18, pady=8)
 
         ctk.CTkLabel(opt_sec, text="画面与音调调优 (防重复)", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w", pady=(0, 4))
 
@@ -3929,14 +4016,104 @@ class CPMovieApp(ctk.CTk):
         self.sw_norm = ctk.CTkCheckBox(opt_sec, text="音频响度标准化 (消除各集音量突变)", font=ctk.CTkFont(family=FONT_FAMILY, size=11))
         self.sw_norm.pack(anchor="w")
 
+        # ---- 防重 / 去指纹 ----
+        ctk.CTkFrame(right_scroll, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=18, pady=(6, 0))
+
+        anti_sec = ctk.CTkFrame(right_scroll, fg_color="transparent")
+        anti_sec.pack(fill="x", padx=18, pady=8)
+
+        ctk.CTkLabel(
+            anti_sec, text="防重 / 去指纹（过内容 ID 与搬运识别）",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 4))
+
+        self.sw_definger = ctk.CTkCheckBox(
+            anti_sec, text="启用深度防重（微旋+移调+EQ压限+清元数据）",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_definger.select()
+        self.sw_definger.pack(anchor="w", pady=(0, 6))
+
+        d_grid = ctk.CTkFrame(anti_sec, fg_color="transparent")
+        d_grid.pack(fill="x", pady=(0, 4))
+
+        d_left = ctk.CTkFrame(d_grid, fg_color="transparent")
+        d_left.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkLabel(d_left, text="强度档位", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB).pack(anchor="w", pady=(0, 2))
+        self.combo_definger = ctk.CTkOptionMenu(
+            d_left,
+            values=["轻度 (内容ID够用)", "标准 (推荐)", "强力 (多平台重投)"],
+            height=30, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.combo_definger.set("标准 (推荐)")
+        self.combo_definger.pack(fill="x")
+
+        d_right = ctk.CTkFrame(d_grid, fg_color="transparent")
+        d_right.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        ctk.CTkLabel(d_right, text="随机种子 (空=每次不同)", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB).pack(anchor="w", pady=(0, 2))
+        self.ent_seed = ctk.CTkEntry(d_right, height=30, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=11), placeholder_text="留空自动")
+        self.ent_seed.pack(fill="x")
+
+        # 画幅与构图重构 (16:9 画中画 vs 9:16 原画)
+        ctk.CTkLabel(
+            anti_sec, text="画幅与构图重构 (破坏全局空间哈希)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", pady=(5, 2))
+        self.combo_canvas = ctk.CTkOptionMenu(
+            anti_sec,
+            values=[
+                "📱 9:16 保持原画比例 (手机端)",
+                "🎬 16:9 影院毛玻璃画中画 (防黑边·推荐YouTube)"
+            ],
+            height=30, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.combo_canvas.set("📱 9:16 保持原画比例 (手机端)")
+        self.combo_canvas.pack(fill="x", pady=(0, 4))
+
+        self.sw_temporal_blend = ctk.CTkCheckBox(
+            anti_sec, text="时序微帧软光交织 (破连续帧哈希·无频闪)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_temporal_blend.select()
+        self.sw_temporal_blend.pack(anchor="w", pady=(3, 0))
+
+        self.sw_dynamic_zoom = ctk.CTkCheckBox(
+            anti_sec, text="动态呼吸微缩 + 微裁分集头尾冗余",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_dynamic_zoom.select()
+        self.sw_dynamic_zoom.pack(anchor="w", pady=(3, 0))
+
+        self.sw_hook_intro = ctk.CTkCheckBox(
+            anti_sec, text="高能片头前置 Hook (破首集结构·提留存)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_hook_intro.select()
+        self.sw_hook_intro.pack(anchor="w", pady=(3, 0))
+
+        ctk.CTkLabel(
+            anti_sec, text="顶部二创标题条 (可选，留空不叠加)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_SUB
+        ).pack(anchor="w", pady=(5, 2))
+        self.ent_brand_bar = ctk.CTkEntry(
+            anti_sec, height=28, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            placeholder_text="如频道名 / 英文剧名"
+        )
+        self.ent_brand_bar.pack(fill="x", pady=(0, 3))
+
+        self.sw_mirror = ctk.CTkCheckBox(
+            anti_sec, text="画面水平镜像（文字会反，仅在必要时勾选）",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11)
+        )
+        self.sw_mirror.pack(anchor="w", pady=(2, 0))
+
+        self.sw_definger.configure(command=self._on_toggle_definger)
+
         self._on_change_merge_mode(self.combo_mode.get())
 
-        ctk.CTkFrame(right_frame, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", padx=22)
-
-        # 板块 3: 拼接执行与进度
-        exec_sec = ctk.CTkFrame(right_frame, fg_color="transparent")
-        exec_sec.pack(fill="x", padx=22, pady=(8, 4))
-
+        # 填充底部已锚定的执行区
         self.btn_merge = ctk.CTkButton(
             exec_sec, text="🎬 开始拼接长片视频", height=36, corner_radius=8,
             font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
@@ -3955,10 +4132,22 @@ class CPMovieApp(ctk.CTk):
         self.lbl_progress = ctk.CTkLabel(exec_sec, text="⚪ 待命就绪", font=ctk.CTkFont(family=FONT_FAMILY, size=11), text_color=COLOR_TEXT_MUTED, anchor="w")
         self.lbl_progress.pack(fill="x", pady=(0, 4))
 
-        self.merger_done_row = ctk.CTkFrame(right_frame, fg_color="transparent")
+        self.merger_done_row = ctk.CTkFrame(exec_sec, fg_color="transparent")
+
+        self.btn_check_safety = ctk.CTkButton(
+            self.merger_done_row, text="🛡️ 防重安全体检打分 (检测过审率)", height=30, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color="#eef2ff", hover_color="#e0e7ff", text_color="#4338ca",
+            border_width=1, border_color="#c7d2fe",
+            command=self._on_check_merged_safety
+        )
+        self.btn_check_safety.pack(fill="x", pady=(0, 5))
+
+        done_actions = ctk.CTkFrame(self.merger_done_row, fg_color="transparent")
+        done_actions.pack(fill="x")
 
         self.btn_open_merged = ctk.CTkButton(
-            self.merger_done_row, text="📂 打开合成视频", height=32, corner_radius=7,
+            done_actions, text="📂 打开合成视频", height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER,
@@ -3967,7 +4156,7 @@ class CPMovieApp(ctk.CTk):
         self.btn_open_merged.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         self.btn_send_merged_to_pub = ctk.CTkButton(
-            self.merger_done_row, text="🚀 前往发布中心", height=32, corner_radius=7,
+            done_actions, text="🚀 前往发布中心", height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
             fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
             command=self._on_send_merged_to_publish
@@ -4072,6 +4261,34 @@ class CPMovieApp(ctk.CTk):
             self.combo_speed.configure(state="normal")
             self.combo_crop.configure(state="normal")
             self.sw_norm.configure(state="normal")
+        self._on_toggle_definger()
+
+    def _on_toggle_definger(self):
+        """防重开启时强制转码模式（流复制无法改变任何指纹），并联动启用/禁用子选项。"""
+        if not hasattr(self, "sw_definger"):
+            return
+        on = bool(self.sw_definger.get())
+        speedable = on or "极速无损" not in self.combo_mode.get()
+        state = "normal" if speedable else "disabled"
+        self.combo_speed.configure(state=state)
+        self.combo_crop.configure(state=state)
+        df_state = "normal" if on else "disabled"
+        self.combo_definger.configure(state=df_state)
+        self.ent_seed.configure(state=df_state)
+        self.sw_mirror.configure(state=df_state)
+        if hasattr(self, "combo_canvas"):
+            self.combo_canvas.configure(state=df_state)
+        if hasattr(self, "sw_temporal_blend"):
+            self.sw_temporal_blend.configure(state=df_state)
+        if hasattr(self, "sw_dynamic_zoom"):
+            self.sw_dynamic_zoom.configure(state=df_state)
+        if hasattr(self, "sw_hook_intro"):
+            self.sw_hook_intro.configure(state=df_state)
+        if hasattr(self, "ent_brand_bar"):
+            self.ent_brand_bar.configure(state=df_state)
+        if hasattr(self, "sw_ambient_bed") and hasattr(self, "sw_remove_bgm"):
+            self.sw_ambient_bed.configure(state="normal" if bool(self.sw_remove_bgm.get()) else "disabled")
+        self.sw_norm.configure(state=state)
 
     def _on_start_merge(self):
         if not self.video_list:
@@ -4154,17 +4371,69 @@ class CPMovieApp(ctk.CTk):
         norm = bool(self.sw_norm.get())
         remove_bgm = bool(self.sw_remove_bgm.get()) if hasattr(self, "sw_remove_bgm") else False
 
-        if mode == "direct_copy":
+        # 防重参数
+        definger = bool(self.sw_definger.get()) if hasattr(self, "sw_definger") else False
+        preset_map = {"轻度": "safe", "标准": "standard", "强力": "aggressive"}
+        definger_preset = "standard"
+        if hasattr(self, "combo_definger"):
+            for k, v in preset_map.items():
+                if k in self.combo_definger.get():
+                    definger_preset = v
+                    break
+        seed_txt = self.ent_seed.get().strip() if hasattr(self, "ent_seed") else ""
+        overrides = {}
+        if seed_txt.isdigit():
+            overrides["seed"] = int(seed_txt)
+        if hasattr(self, "sw_mirror") and self.sw_mirror.get():
+            overrides["mirror"] = True
+        if hasattr(self, "sw_ambient_bed"):
+            overrides["ambient_bgm_bed"] = bool(self.sw_ambient_bed.get())
+        if hasattr(self, "sw_hook_intro"):
+            overrides["hook_intro"] = bool(self.sw_hook_intro.get())
+        if hasattr(self, "sw_dynamic_zoom"):
+            if self.sw_dynamic_zoom.get():
+                overrides["trim_edges"] = True
+                if definger_preset == "safe":
+                    overrides.setdefault("dynamic_zoom", 0.018)
+            else:
+                overrides["dynamic_zoom"] = 0.0
+                overrides["trim_edges"] = False
+        if hasattr(self, "combo_canvas"):
+            c_val = self.combo_canvas.get()
+            if "16:9" in c_val:
+                overrides["canvas_mode"] = "pip_blur_16_9"
+                overrides["pip_blur_16_9"] = True
+            else:
+                overrides["canvas_mode"] = "original"
+                overrides["pip_blur_16_9"] = False
+        if hasattr(self, "sw_temporal_blend"):
+            overrides["temporal_blend"] = bool(self.sw_temporal_blend.get())
+        bar_txt = self.ent_brand_bar.get().strip() if hasattr(self, "ent_brand_bar") else ""
+        if bar_txt:
+            overrides["brand_bar_text"] = bar_txt
+
+        if mode == "direct_copy" and not definger:
             # 极速无损合并保证纯流复制秒级完成，杜绝不必要的转码
             speed = 1.0
             crop = 0.0
             norm = False
 
-        threading.Thread(target=self._run_merge_thread, args=(out_file, mode, speed, crop, norm, remove_bgm), daemon=True).start()
+        threading.Thread(
+            target=self._run_merge_thread,
+            args=(out_file, mode, speed, crop, norm, remove_bgm, definger, definger_preset, overrides),
+            daemon=True
+        ).start()
 
-    def _run_merge_thread(self, out_file: str, mode: str, speed: float, crop: float, norm: bool, remove_bgm: bool = False):
+    def _run_merge_thread(self, out_file: str, mode: str, speed: float, crop: float, norm: bool,
+                          remove_bgm: bool = False, definger: bool = False,
+                          definger_preset: str = "standard", definger_overrides: dict = None):
         self.is_merging = True
-        btn_busy_txt = "⏳ 正在拼接并消除音乐..." if remove_bgm else "⏳ 正在拼接合并中..."
+        if remove_bgm:
+            btn_busy_txt = "⏳ 正在拼接并消除音乐..."
+        elif definger:
+            btn_busy_txt = "⏳ 正在拼接并施加指纹扰动..."
+        else:
+            btn_busy_txt = "⏳ 正在拼接合并中..."
         self.btn_merge.configure(state="disabled", text=btn_busy_txt)
 
         def prog_cb(pct, text):
@@ -4219,6 +4488,9 @@ class CPMovieApp(ctk.CTk):
             video_files=self.video_list, output_file=out_file, mode=mode,
             speed_factor=speed, crop_percent=crop, normalize_audio=norm,
             remove_bgm=remove_bgm,
+            defingerprint=definger,
+            definger_preset=definger_preset,
+            definger_overrides=definger_overrides or {},
             progress_callback=prog_cb, log_callback=log_cb
         )
 
@@ -4231,7 +4503,7 @@ class CPMovieApp(ctk.CTk):
                 done_msg = "✅ 合并并消除音乐完成！已保存至输出目录" if remove_bgm else "✅ 合并完成！长片已保存到输出目录"
                 self.lbl_progress.configure(text=done_msg, text_color=COLOR_SUCCESS)
                 if hasattr(self, "merger_done_row"):
-                    self.merger_done_row.pack(fill="x", padx=22, pady=(4, 8))
+                    self.merger_done_row.pack(fill="x", pady=(6, 0))
                 messagebox.showinfo("完成", f"大长片拼接完成！\n已保存至:\n{out_file}")
             else:
                 err_detail = getattr(self.merger, "last_ffmpeg_error", "")
@@ -4251,6 +4523,180 @@ class CPMovieApp(ctk.CTk):
                 os.startfile(cur)
             elif os.path.exists(self.default_download_dir):
                 os.startfile(self.default_download_dir)
+
+    def _on_check_merged_safety(self):
+        """运行本地多模态防重安全评估，弹出量化打分报告。"""
+        merged_file = getattr(self, "last_merged_file", "")
+        if not merged_file or not os.path.isfile(merged_file):
+            messagebox.showwarning("提示", "未找到刚合成的长片视频，请先完成一次拼接后再执行体检。")
+            return
+
+        orig_sample = self.video_list[0] if (self.video_list and os.path.isfile(self.video_list[0])) else None
+        if not orig_sample:
+            orig_sample = filedialog.askopenfilename(
+                title="选择原片样本视频 (用于比对防重差异)",
+                filetypes=[("视频文件", "*.mp4 *.mkv *.mov *.flv *.ts *.webm"), ("所有文件", "*.*")]
+            )
+            if not orig_sample or not os.path.isfile(orig_sample):
+                return
+
+        if hasattr(self, "btn_check_safety"):
+            self.btn_check_safety.configure(state="disabled", text="⏳ 正在比对声学与视觉指纹...")
+
+        def _worker():
+            try:
+                from engine.dedup_checker import evaluate_video_safety
+                report = evaluate_video_safety(orig_sample, merged_file)
+            except Exception as e:
+                report = {"error": str(e)}
+
+            def _show_ui():
+                if hasattr(self, "btn_check_safety"):
+                    self.btn_check_safety.configure(state="normal", text="🛡️ 防重安全体检打分 (检测过审率)")
+                if "error" in report:
+                    messagebox.showerror("体检失败", f"检测过程中发生异常: {report['error']}")
+                    return
+                self._show_safety_report_modal(report, orig_sample, merged_file)
+
+            self.after(0, _show_ui)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _show_safety_report_modal(self, report: dict, orig_path: str, merged_path: str):
+        """弹出出海防重安全体检量化打分报告。"""
+        diag = ctk.CTkToplevel(self)
+        diag.title("出海防重安全体检报告 · YouTube 版权避风港诊断")
+        diag.geometry("540x620")
+        diag.resizable(False, False)
+        diag.transient(self)
+        diag.grab_set()
+        diag.configure(fg_color=COLOR_BG)
+
+        diag.update_idletasks()
+        x = max(0, self.winfo_x() + (self.winfo_width() - 540) // 2)
+        y = max(0, self.winfo_y() + (self.winfo_height() - 620) // 2)
+        diag.geometry(f"+{x}+{y}")
+
+        score = int(report.get("score", 0))
+        if score >= 88:
+            score_col = COLOR_SUCCESS
+            score_bg = COLOR_SUCCESS_LIGHT
+            score_border = "#cddfd2"
+        elif score >= 70:
+            score_col = COLOR_WARNING
+            score_bg = COLOR_WARNING_LIGHT
+            score_border = "#e6d2a5"
+        else:
+            score_col = COLOR_DANGER
+            score_bg = COLOR_DANGER_LIGHT
+            score_border = "#e2b8b2"
+
+        # 头部主卡片：得分与评级
+        hdr_card = ctk.CTkFrame(diag, fg_color=COLOR_CARD, corner_radius=12, border_width=1, border_color=COLOR_BORDER)
+        hdr_card.pack(fill="x", padx=20, pady=(16, 12))
+        hc_inner = ctk.CTkFrame(hdr_card, fg_color="transparent")
+        hc_inner.pack(fill="x", padx=16, pady=14)
+
+        score_badge = ctk.CTkFrame(hc_inner, width=76, height=76, fg_color=score_bg, corner_radius=12, border_width=1, border_color=score_border)
+        score_badge.pack(side="left", padx=(0, 14))
+        score_badge.pack_propagate(False)
+        ctk.CTkLabel(
+            score_badge, text=str(score),
+            font=ctk.CTkFont(family=FONT_FAMILY, size=28, weight="bold"),
+            text_color=score_col
+        ).pack(expand=True)
+
+        info_box = ctk.CTkFrame(hc_inner, fg_color="transparent")
+        info_box.pack(side="left", fill="both", expand=True)
+
+        ctk.CTkLabel(
+            info_box, text=report.get("rating", "未知"),
+            font=ctk.CTkFont(family=FONT_FAMILY, size=15, weight="bold"),
+            text_color=score_col, anchor="w"
+        ).pack(fill="x")
+
+        ctk.CTkLabel(
+            info_box, text=f"比对样本: {os.path.basename(orig_path)[:26]}",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_SUB, anchor="w"
+        ).pack(fill="x", pady=(2, 0))
+
+        ctk.CTkLabel(
+            info_box, text=f"检测成品: {os.path.basename(merged_path)[:26]}",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(fill="x")
+
+        # 详细维度检查项
+        checks_card = ctk.CTkFrame(diag, fg_color=COLOR_CARD, corner_radius=12, border_width=1, border_color=COLOR_BORDER)
+        checks_card.pack(fill="x", padx=20, pady=(0, 12))
+        cc_inner = ctk.CTkFrame(checks_card, fg_color="transparent")
+        cc_inner.pack(fill="x", padx=16, pady=12)
+
+        ctk.CTkLabel(
+            cc_inner, text="多模态指纹检测细项",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(fill="x", pady=(0, 8))
+
+        status_colors = {
+            "pass": (COLOR_SUCCESS, COLOR_SUCCESS_LIGHT),
+            "warn": (COLOR_WARNING, COLOR_WARNING_LIGHT),
+            "fail": (COLOR_DANGER, COLOR_DANGER_LIGHT),
+        }
+        for item in report.get("checks", []):
+            row = ctk.CTkFrame(cc_inner, fg_color=COLOR_CARD_INNER, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
+            row.pack(fill="x", pady=(0, 6))
+            ri = ctk.CTkFrame(row, fg_color="transparent")
+            ri.pack(fill="x", padx=12, pady=7)
+
+            txt_box = ctk.CTkFrame(ri, fg_color="transparent")
+            txt_box.pack(side="left", fill="both", expand=True)
+            ctk.CTkLabel(
+                txt_box, text=item["name"],
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                text_color=COLOR_TEXT_MAIN, anchor="w"
+            ).pack(fill="x")
+            ctk.CTkLabel(
+                txt_box, text=item.get("desc", ""),
+                font=ctk.CTkFont(family=FONT_FAMILY, size=10),
+                text_color=COLOR_TEXT_MUTED, anchor="w"
+            ).pack(fill="x")
+
+            col_fg, col_bg = status_colors.get(item.get("status", "pass"), (COLOR_SUCCESS, COLOR_SUCCESS_LIGHT))
+            val_badge = ctk.CTkLabel(
+                ri, text=f"{item['value']} ({item.get('target', '')})",
+                font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+                text_color=col_fg, fg_color=col_bg, corner_radius=6, padx=8, pady=3
+            )
+            val_badge.pack(side="right")
+
+        # 诊断建议卡片
+        adv_card = ctk.CTkFrame(diag, fg_color=COLOR_CARD, corner_radius=12, border_width=1, border_color=COLOR_BORDER)
+        adv_card.pack(fill="both", expand=True, padx=20, pady=(0, 14))
+        ac_inner = ctk.CTkFrame(adv_card, fg_color="transparent")
+        ac_inner.pack(fill="both", expand=True, padx=16, pady=12)
+
+        ctk.CTkLabel(
+            ac_inner, text="💡 出海避风港建议",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(fill="x", pady=(0, 4))
+
+        ctk.CTkLabel(
+            ac_inner, text=report.get("advice", ""),
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_SUB, anchor="nw", justify="left", wraplength=460
+        ).pack(fill="both", expand=True)
+
+        # 底部按钮
+        btn_close = ctk.CTkButton(
+            diag, text="完成并关闭", height=34, corner_radius=8,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            command=diag.destroy
+        )
+        btn_close.pack(fill="x", padx=20, pady=(0, 16))
 
     # =========================================================================
     # 模块 3.5: 背景音乐处理 (支持单集/批量队列 · AI 消除原片背景音乐 / 替换为无版权配乐)
@@ -5614,7 +6060,7 @@ class CPMovieApp(ctk.CTk):
         self.show_toast("✅ 处理后的无版权风险视频已送达【视频发布中心】！")
 
     # =========================================================================
-    # 模块 4: 爆款封面工坊 (macOS 工坊双栏布局 + 下划线页签 + 16:9 实时预览)
+    # 模块 4: 爆款封面工坊 (标题与 AI 生图一体化合并布局 + 16:9 实时预览)
     # =========================================================================
     def _init_page_thumb(self):
         page = ctk.CTkFrame(self.page_container, fg_color="transparent")
@@ -5634,7 +6080,7 @@ class CPMovieApp(ctk.CTk):
         ).pack(anchor="w")
 
         ctk.CTkLabel(
-            hdr_left, text="AI 根据短剧自动生成提示词与 16:9 画面，叠加立体字与角标导出。",
+            hdr_left, text="配置封面主副标题与图层，联动生成 AI 生图提示词与 16:9 爆款封面。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             text_color=COLOR_TEXT_SUB, anchor="w"
         ).pack(anchor="w", pady=(3, 0))
@@ -5644,7 +6090,7 @@ class CPMovieApp(ctk.CTk):
         hdr_right.pack(side="right", anchor="s")
 
         drama_pill = ctk.CTkFrame(hdr_right, fg_color=COLOR_CARD_INNER, corner_radius=8, border_width=1, border_color=COLOR_BORDER)
-        drama_pill.pack(side="left", padx=(0, 8))
+        drama_pill.pack(side="left")
 
         ctk.CTkLabel(
             drama_pill, text="●", font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_ACCENT
@@ -5655,229 +6101,128 @@ class CPMovieApp(ctk.CTk):
         ).pack(side="left", padx=(0, 6))
 
         self.combo_thumb_drama = ctk.CTkOptionMenu(
-            drama_pill, values=["未选定短剧"], width=176, height=28, corner_radius=6,
+            drama_pill, values=["未选定短剧"], width=188, height=28, corner_radius=6,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color=COLOR_CARD, button_color=COLOR_BORDER, button_hover_color=COLOR_BORDER_STRONG,
             text_color=COLOR_TEXT_MAIN,
             command=self._on_thumb_select_drama
         )
-        self.combo_thumb_drama.pack(side="left", padx=(0, 5), pady=4)
+        self.combo_thumb_drama.pack(side="left", padx=(0, 6), pady=4)
         self.thumb_drama_lbl = ctk.CTkLabel(header, text="", width=0, height=0)
-
-        ctk.CTkButton(
-            hdr_right, text="💾 保存封面", width=96, height=34, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
-            command=self._on_save_thumbnail
-        ).pack(side="left")
 
         # 2. 主体双白卡分栏
         box = ctk.CTkFrame(page, fg_color="transparent")
         box.pack(fill="both", expand=True)
 
-        # 左侧参数控制白卡
+        # 左侧一体化控制白卡（标题图层 + AI生图合并，单页顺畅操作）
         ctrl_frame = ctk.CTkFrame(
-            box, width=396, fg_color=COLOR_CARD, corner_radius=12,
+            box, width=404, fg_color=COLOR_CARD, corner_radius=12,
             border_width=1, border_color=COLOR_BORDER
         )
         ctrl_frame.pack(side="left", fill="y", padx=(0, 12))
         ctrl_frame.pack_propagate(False)
 
-        # 下划线页签切换栏 (.browse-cats 风格)
-        tab_wrap = ctk.CTkFrame(ctrl_frame, fg_color="transparent")
-        tab_wrap.pack(fill="x", padx=20, pady=(12, 10))
+        self.thumb_ctrl_scroll = ctk.CTkScrollableFrame(ctrl_frame, fg_color="transparent", corner_radius=0)
+        self.thumb_ctrl_scroll.pack(fill="both", expand=True, padx=(16, 8), pady=(10, 10))
+        ctrl_body = self.thumb_ctrl_scroll
 
-        tab_nav = ctk.CTkFrame(tab_wrap, fg_color="transparent")
-        tab_nav.pack(fill="x")
-
-        tab_container = ctk.CTkFrame(ctrl_frame, fg_color="transparent")
-        tab_container.pack(fill="both", expand=True, padx=20, pady=(0, 14))
-
-        self._thumb_tab_ai = ctk.CTkFrame(tab_container, fg_color="transparent")
-        self._thumb_tab_layers = ctk.CTkScrollableFrame(tab_container, fg_color="transparent", corner_radius=0)
-        self._thumb_tab_export = ctk.CTkFrame(tab_container, fg_color="transparent")
-
-        self._thumb_tab_btns = {}
-        thumb_tab_uls = {}
-
-        def _switch_thumb_tab(tab_name: str):
-            for _, t_f in [("ai", self._thumb_tab_ai), ("layers", self._thumb_tab_layers), ("export", self._thumb_tab_export)]:
-                t_f.pack_forget()
-            if tab_name == "ai":
-                self._thumb_tab_ai.pack(fill="both", expand=True)
-            elif tab_name == "layers":
-                self._thumb_tab_layers.pack(fill="both", expand=True)
-            elif tab_name == "export":
-                self._thumb_tab_export.pack(fill="both", expand=True)
-            for k, b in self._thumb_tab_btns.items():
-                is_act = (k == tab_name)
-                b.configure(
-                    text_color=COLOR_ACCENT if is_act else COLOR_TEXT_SUB,
-                    font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold" if is_act else "normal")
-                )
-                if k in thumb_tab_uls:
-                    thumb_tab_uls[k].configure(fg_color=COLOR_ACCENT if is_act else "transparent")
-
-        for tk_key, tk_lbl in [("ai", "🤖 AI 生图"), ("layers", "🎨 标题与图层"), ("export", "📦 导出工程")]:
-            tbox = ctk.CTkFrame(tab_nav, fg_color="transparent", width=10)
-            tbox.pack(side="left", padx=(0, 16))
-            btn = ctk.CTkButton(
-                tbox, text=tk_lbl, width=10, height=32, corner_radius=6,
-                fg_color="transparent", hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
-                font=ctk.CTkFont(family=FONT_FAMILY, size=13),
-                command=lambda n=tk_key: _switch_thumb_tab(n)
-            )
-            btn.pack(anchor="center", padx=2)
-            ul = ctk.CTkFrame(tbox, width=10, height=2, corner_radius=1, fg_color="transparent")
-            ul.pack(fill="x", padx=4, pady=(3, 0))
-            self._thumb_tab_btns[tk_key] = btn
-            thumb_tab_uls[tk_key] = ul
-
-        ctk.CTkFrame(tab_wrap, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+        prefs = getattr(self, "thumb_prefs", {})
+        self._thumb_sub_manual_edited = False
+        self._pending_sub_sync_from_title = False
+        self._last_auto_thumb_sub = ""
+        self._sub_regen_counter = 0
+        self._thumb_prompt_manual_edited = False
+        self._pending_prompt_sync_from_title = False
+        self._last_auto_thumb_prompt = ""
+        self._last_thumb_en_prompt = ""
 
         # -----------------------------
-        # 1. AI 生图面板 (Tab: ai)
+        # 1. 标题与图层设置
         # -----------------------------
         ctk.CTkLabel(
-            self._thumb_tab_ai, text="AI 生图提示词 (根据选定短剧自动生成)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", pady=(4, 6))
+            ctrl_body, text="🎨 标题与图层",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(fill="x", pady=(2, 6))
 
-        self.entry_thumb_prompt = ctk.CTkTextbox(
-            self._thumb_tab_ai, height=106, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_BG, text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER_STRONG,
-            corner_radius=8, wrap="word"
-        )
-        m_style, p_init, _ = AIService.generate_drama_cover_prompt(self.current_drama_title or "短剧大片")
-        self._current_thumb_ai_style = m_style
-        self.entry_thumb_prompt.insert("1.0", p_init)
-        self.entry_thumb_prompt.pack(fill="x", pady=(0, 10))
-
-        self.btn_ai_gen_prompt = ctk.CTkButton(
-            self._thumb_tab_ai, text="🤖 AI 根据剧集重新生成提示词", height=34, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
-            command=self._on_ai_regenerate_cover_prompt
-        )
-        self.btn_ai_gen_prompt.pack(fill="x", pady=(0, 8))
-
-        r_prompt_btns = ctk.CTkFrame(self._thumb_tab_ai, fg_color="transparent")
-        r_prompt_btns.pack(fill="x", pady=(0, 14))
-
-        self.btn_copy_thumb_prompt = ctk.CTkButton(
-            r_prompt_btns, text="📋 复制生图词", height=32, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER,
-            command=self._on_copy_thumb_prompt
-        )
-        self.btn_copy_thumb_prompt.pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-        ctk.CTkButton(
-            r_prompt_btns, text="📑 查看清单", width=108, height=32, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER,
-            command=self._on_view_full_prompt_dialog
-        ).pack(side="left")
-
-        ctk.CTkFrame(self._thumb_tab_ai, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x", pady=(0, 14))
-
-        self.btn_gen_ai_bg = ctk.CTkButton(
-            self._thumb_tab_ai, text="✨ AI 一键生成完整 16:9 封面 (人物+场景)",
-            height=40, corner_radius=8, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
-            command=self._on_generate_ai_bg
-        )
-        self.btn_gen_ai_bg.pack(fill="x", pady=(0, 8))
-
-        r_bg_aux = ctk.CTkFrame(self._thumb_tab_ai, fg_color="transparent")
-        r_bg_aux.pack(fill="x", pady=(0, 10))
-
-        ctk.CTkButton(
-            r_bg_aux, text="📁 导入本地 16:9 图片", height=32, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER,
-            command=self._on_import_local_bg
-        ).pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-        ctk.CTkButton(
-            r_bg_aux, text="🔄 重置", width=76, height=32, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
-            border_width=1, border_color=COLOR_BORDER,
-            command=self._on_clear_ai_bg
-        ).pack(side="left")
-
-        self.lbl_thumb_ai_status = ctk.CTkLabel(
-            self._thumb_tab_ai, text="未配置 AI 密钥",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED, anchor="w"
-        )
-        self.lbl_thumb_ai_status.pack(fill="x", pady=(4, 0))
-        self._update_thumb_ai_status_label()
-
-        # -----------------------------
-        # 2. 标题与图层定制 (Tab: layers - 无套盒纵向细线分隔)
-        # -----------------------------
-        prefs = getattr(self, "thumb_prefs", {})
-
-        c_main = ctk.CTkFrame(self._thumb_tab_layers, fg_color="transparent")
-        c_main.pack(fill="x", pady=(4, 12))
+        c_main = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        c_main.pack(fill="x", pady=(0, 8))
         self.chk_show_main_title = ctk.CTkCheckBox(
             c_main, text="启用主标题 (3D立体字)",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            command=self._on_thumb_param_changed
+            command=self._on_thumb_main_title_changed
         )
         if prefs.get("show_main_title", True):
             self.chk_show_main_title.select()
         else:
             self.chk_show_main_title.deselect()
-        self.chk_show_main_title.pack(anchor="w", pady=(0, 6))
+        self.chk_show_main_title.pack(anchor="w", pady=(0, 5))
 
-        self.entry_thumb_main_title = ctk.CTkEntry(c_main, height=34, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_thumb_main_title = ctk.CTkEntry(c_main, height=32, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_thumb_main_title.insert(0, self.current_drama_title or "短剧大片")
         self.entry_thumb_main_title.pack(fill="x")
-        self.entry_thumb_main_title.bind("<KeyRelease>", self._on_thumb_param_changed)
-        self.entry_thumb_main_title.bind("<FocusOut>", self._on_thumb_param_changed)
+        self.entry_thumb_main_title.bind("<KeyRelease>", self._on_thumb_main_title_changed)
+        self.entry_thumb_main_title.bind("<FocusOut>", self._on_thumb_main_title_changed)
 
-        ctk.CTkFrame(self._thumb_tab_layers, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+        ctk.CTkFrame(ctrl_body, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
 
-        c_sub = ctk.CTkFrame(self._thumb_tab_layers, fg_color="transparent")
-        c_sub.pack(fill="x", pady=12)
+        c_sub = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        c_sub.pack(fill="x", pady=8)
         cs_hdr = ctk.CTkFrame(c_sub, fg_color="transparent")
-        cs_hdr.pack(fill="x", pady=(0, 6))
-        self.chk_show_sub_title = ctk.CTkCheckBox(cs_hdr, text="启用副标题", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), command=self._on_thumb_param_changed)
+        cs_hdr.pack(fill="x", pady=(0, 5))
+        self.chk_show_sub_title = ctk.CTkCheckBox(
+            cs_hdr, text="启用副标题",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            command=self._on_thumb_title_setting_changed
+        )
         if prefs.get("show_sub_title", True):
             self.chk_show_sub_title.select()
         else:
             self.chk_show_sub_title.deselect()
         self.chk_show_sub_title.pack(side="left")
 
+        self.btn_ai_gen_sub = ctk.CTkButton(
+            cs_hdr, text="✨ AI生成", width=68, height=25, corner_radius=6,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=10, weight="bold"),
+            fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
+            command=self._on_ai_regenerate_subtitle
+        )
+        self.btn_ai_gen_sub.pack(side="left", padx=(6, 4))
+
         self.combo_thumb_sub_pos = ctk.CTkOptionMenu(
-            cs_hdr, values=["标题下方 (看点副标)", "标题上方 (前缀标)"], width=142, height=26, corner_radius=6,
+            cs_hdr, values=["标题下方 (看点副标)", "标题上方 (前缀标)"], width=136, height=25, corner_radius=6,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             command=self._on_thumb_param_changed
         )
         self.combo_thumb_sub_pos.set(prefs.get("sub_title_pos", "标题下方 (看点副标)"))
         self.combo_thumb_sub_pos.pack(side="right")
 
-        self.entry_thumb_sub_title = ctk.CTkEntry(c_sub, height=34, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
-        if prefs.get("sub_title_text"):
-            self.entry_thumb_sub_title.insert(0, prefs.get("sub_title_text"))
+        self.entry_thumb_sub_title = ctk.CTkEntry(
+            c_sub, height=32, corner_radius=7,
+            placeholder_text="AI 将随剧集/主标题自动生成高能看点...",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+        )
+        saved_sub = (prefs.get("sub_title_text") or "").strip()
+        if saved_sub:
+            self.entry_thumb_sub_title.insert(0, saved_sub)
+            self._last_auto_thumb_sub = saved_sub
+        else:
+            self._sync_subtitle_from_title(allow_llm=False, variant_idx=0)
         self.entry_thumb_sub_title.pack(fill="x")
-        self.entry_thumb_sub_title.bind("<KeyRelease>", self._on_thumb_param_changed)
-        self.entry_thumb_sub_title.bind("<FocusOut>", self._on_thumb_param_changed)
+        self.entry_thumb_sub_title.bind("<KeyRelease>", self._on_thumb_subtitle_edited)
+        self.entry_thumb_sub_title.bind("<FocusOut>", self._on_thumb_title_setting_changed)
 
-        ctk.CTkFrame(self._thumb_tab_layers, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+        ctk.CTkFrame(ctrl_body, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
 
-        c_bg = ctk.CTkFrame(self._thumb_tab_layers, fg_color="transparent")
-        c_bg.pack(fill="x", pady=12)
+        c_bg = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        c_bg.pack(fill="x", pady=8)
         cbg_hdr = ctk.CTkFrame(c_bg, fg_color="transparent")
-        cbg_hdr.pack(fill="x", pady=(0, 6))
-        self.chk_show_badge = ctk.CTkCheckBox(cbg_hdr, text="启用状态角标", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), command=self._on_thumb_param_changed)
+        cbg_hdr.pack(fill="x", pady=(0, 5))
+        self.chk_show_badge = ctk.CTkCheckBox(
+            cbg_hdr, text="启用状态角标",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            command=self._on_thumb_param_changed
+        )
         if prefs.get("show_badge", True):
             self.chk_show_badge.select()
         else:
@@ -5885,26 +6230,30 @@ class CPMovieApp(ctk.CTk):
         self.chk_show_badge.pack(side="left")
 
         self.combo_thumb_badge_pos = ctk.CTkOptionMenu(
-            cbg_hdr, values=["左上角 (持续更新)", "右上角 (持续更新)", "腰带红标 (合集)"], width=142, height=26, corner_radius=6,
+            cbg_hdr, values=["左上角 (持续更新)", "右上角 (持续更新)", "腰带红标 (合集)"], width=140, height=25, corner_radius=6,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             command=self._on_thumb_param_changed
         )
         self.combo_thumb_badge_pos.set(prefs.get("badge_pos", "左上角 (持续更新)"))
         self.combo_thumb_badge_pos.pack(side="right")
 
-        self.entry_thumb_badge_text = ctk.CTkEntry(c_bg, height=34, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_thumb_badge_text = ctk.CTkEntry(c_bg, height=32, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_thumb_badge_text.insert(0, prefs.get("badge_text", "持续更新中......"))
         self.entry_thumb_badge_text.pack(fill="x")
         self.entry_thumb_badge_text.bind("<KeyRelease>", self._on_thumb_param_changed)
         self.entry_thumb_badge_text.bind("<FocusOut>", self._on_thumb_param_changed)
 
-        ctk.CTkFrame(self._thumb_tab_layers, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
+        ctk.CTkFrame(ctrl_body, height=1, fg_color=COLOR_BORDER_MUTED).pack(fill="x")
 
-        c_wm = ctk.CTkFrame(self._thumb_tab_layers, fg_color="transparent")
-        c_wm.pack(fill="x", pady=12)
+        c_wm = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        c_wm.pack(fill="x", pady=8)
         cwm_hdr = ctk.CTkFrame(c_wm, fg_color="transparent")
-        cwm_hdr.pack(fill="x", pady=(0, 6))
-        self.chk_show_watermark = ctk.CTkCheckBox(cwm_hdr, text="启用频道水印", font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"), command=self._on_thumb_param_changed)
+        cwm_hdr.pack(fill="x", pady=(0, 5))
+        self.chk_show_watermark = ctk.CTkCheckBox(
+            cwm_hdr, text="启用频道水印",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            command=self._on_thumb_param_changed
+        )
         if prefs.get("show_watermark", True):
             self.chk_show_watermark.select()
         else:
@@ -5912,16 +6261,16 @@ class CPMovieApp(ctk.CTk):
         self.chk_show_watermark.pack(side="left")
 
         self.combo_thumb_watermark_pos = ctk.CTkOptionMenu(
-            cwm_hdr, values=["右下角 (带关注徽章)", "左下角 (极简标)"], width=142, height=26, corner_radius=6,
+            cwm_hdr, values=["右下角 (带关注徽章)", "左下角 (极简标)"], width=140, height=25, corner_radius=6,
             font=ctk.CTkFont(family=FONT_FAMILY, size=10),
             command=self._on_thumb_param_changed
         )
         self.combo_thumb_watermark_pos.set(prefs.get("watermark_pos", "右下角 (带关注徽章)"))
         self.combo_thumb_watermark_pos.pack(side="right")
 
-        self.entry_thumb_watermark_text = ctk.CTkEntry(c_wm, height=34, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
+        self.entry_thumb_watermark_text = ctk.CTkEntry(c_wm, height=32, corner_radius=7, font=ctk.CTkFont(family=FONT_FAMILY, size=12))
         self.entry_thumb_watermark_text.insert(0, prefs.get("watermark_text", "关注 星月漫剧场"))
-        self.entry_thumb_watermark_text.pack(fill="x", pady=(0, 10))
+        self.entry_thumb_watermark_text.pack(fill="x", pady=(0, 8))
         self.entry_thumb_watermark_text.bind("<KeyRelease>", self._on_thumb_param_changed)
         self.entry_thumb_watermark_text.bind("<FocusOut>", self._on_thumb_param_changed)
 
@@ -5936,52 +6285,97 @@ class CPMovieApp(ctk.CTk):
             self.chk_show_4k.deselect()
         self.chk_show_4k.pack(anchor="w")
 
+        ctk.CTkFrame(ctrl_body, height=1, fg_color=COLOR_BORDER).pack(fill="x", pady=(4, 10))
+
         # -----------------------------
-        # 3. 导出工程包面板 (Tab: export)
+        # 2. AI 生图（根据上方标题设置自动联动）
         # -----------------------------
-        c_exp = ctk.CTkFrame(self._thumb_tab_export, fg_color="transparent")
-        c_exp.pack(fill="x", pady=(4, 12))
-
         ctk.CTkLabel(
-            c_exp, text="导出与工程交付",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"),
-            text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w", pady=(0, 4))
+            ctrl_body, text="🤖 AI 生图提示词 (根据标题设置自动生成)",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(fill="x", pady=(0, 5))
 
-        ctk.CTkLabel(
-            c_exp, text="将生成的提示词文案、原片海报及 1280×720 封面一键打包保存至对应短剧文件夹。",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            text_color=COLOR_TEXT_MUTED, wraplength=360, justify="left"
-        ).pack(anchor="w", pady=(0, 14))
+        self.entry_thumb_prompt = ctk.CTkTextbox(
+            ctrl_body, height=84, font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_BG, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER_STRONG,
+            corner_radius=8, wrap="word"
+        )
+        self.entry_thumb_prompt.pack(fill="x", pady=(0, 8))
+        self.entry_thumb_prompt.bind("<KeyRelease>", self._on_thumb_prompt_edited)
+        self._sync_prompt_from_title_settings(allow_llm=False, variant_idx=0)
 
-        ctk.CTkButton(
-            c_exp, text="📦 导出封面提示词与海报素材",
-            height=40, corner_radius=8, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
-            fg_color=COLOR_SUCCESS, hover_color=COLOR_SUCCESS_HOVER, text_color="#ffffff",
-            command=self._on_export_thumbnail_materials
-        ).pack(fill="x", pady=(0, 8))
+        r_prompt_btns = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        r_prompt_btns.pack(fill="x", pady=(0, 8))
 
-        r_exp_row = ctk.CTkFrame(c_exp, fg_color="transparent")
-        r_exp_row.pack(fill="x")
+        self.btn_ai_gen_prompt = ctk.CTkButton(
+            r_prompt_btns, text="🤖 根据标题生成提示词", height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"),
+            fg_color=COLOR_ACCENT_LIGHT, hover_color="#f4d5d2", text_color=COLOR_ACCENT_TEXT,
+            command=self._on_ai_regenerate_cover_prompt
+        )
+        self.btn_ai_gen_prompt.pack(side="left", fill="x", expand=True, padx=(0, 5))
 
-        ctk.CTkButton(
-            r_exp_row, text="💾 保存单张封面", height=34, corner_radius=7,
+        self.btn_copy_thumb_prompt = ctk.CTkButton(
+            r_prompt_btns, text="📋 复制提示词", width=88, height=32, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
             fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER,
-            command=self._on_save_thumbnail
+            command=self._on_copy_thumb_prompt
+        )
+        self.btn_copy_thumb_prompt.pack(side="left", padx=(0, 5))
+
+        self.btn_export_thumb_prompt = ctk.CTkButton(
+            r_prompt_btns, text="📤 导出提示词", width=88, height=32, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_export_prompt_and_poster
+        )
+        self.btn_export_thumb_prompt.pack(side="left")
+
+        self.btn_gen_ai_bg = ctk.CTkButton(
+            ctrl_body, text="✨ AI 一键生成 16:9 封面底图",
+            height=38, corner_radius=8, font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
+            fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
+            command=self._on_generate_ai_bg
+        )
+        self.btn_gen_ai_bg.pack(fill="x", pady=(0, 6))
+
+        r_bg_aux = ctk.CTkFrame(ctrl_body, fg_color="transparent")
+        r_bg_aux.pack(fill="x", pady=(0, 6))
+
+        ctk.CTkButton(
+            r_bg_aux, text="📁 导入本地 16:9 底图", height=30, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_import_local_bg
         ).pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         ctk.CTkButton(
-            r_exp_row, text="📂 打开输出目录", height=34, corner_radius=7,
+            r_bg_aux, text="恢复默认", width=78, height=30, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
             border_width=1, border_color=COLOR_BORDER,
-            command=self._on_open_materials_dir
-        ).pack(side="left", fill="x", expand=True)
+            command=self._on_clear_ai_bg
+        ).pack(side="left")
 
-        self._switch_thumb_tab = _switch_thumb_tab
-        _switch_thumb_tab("ai")
+        self.lbl_thumb_ai_status = ctk.CTkLabel(
+            ctrl_body, text="未配置 AI 密钥",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        )
+        self.lbl_thumb_ai_status.pack(fill="x", pady=(2, 2))
+        self._update_thumb_ai_status_label()
+
+        ctrl_body.after(
+            120,
+            lambda: ctrl_body._parent_canvas.configure(
+                scrollregion=ctrl_body._parent_canvas.bbox("all")
+            )
+        )
 
         # -----------------------------
         # 右侧：实时画布预览白卡
@@ -5998,14 +6392,6 @@ class CPMovieApp(ctk.CTk):
             text_color=COLOR_TEXT_SUB, fg_color=COLOR_CARD_INNER, corner_radius=6, padx=8, pady=3
         ).pack(side="right")
 
-        ctk.CTkButton(
-            header_box, text="🔄 刷新预览", width=84, height=28, corner_radius=7,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
-            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
-            border_width=1, border_color=COLOR_BORDER,
-            command=lambda: self._on_thumb_param_changed()
-        ).pack(side="right", padx=(0, 8))
-
         ctk.CTkLabel(
             header_box, text="1280×720 封面实时预览",
             font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"), text_color=COLOR_TEXT_MAIN,
@@ -6019,22 +6405,160 @@ class CPMovieApp(ctk.CTk):
         pv_foot = ctk.CTkFrame(preview_frame, fg_color="transparent")
         pv_foot.pack(fill="x", padx=20, pady=(10, 16))
 
-        ctk.CTkButton(
-            pv_foot, text="💾 快速保存封面图片", height=34, width=148, corner_radius=7,
+        self.btn_save_thumb = ctk.CTkButton(
+            pv_foot, text="💾 保存封面", height=36, width=136, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12, weight="bold"),
             fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, text_color="#ffffff",
             command=self._on_save_thumbnail
-        ).pack(side="left", padx=(0, 8))
+        )
+        self.btn_save_thumb.pack(side="left", padx=(0, 8))
 
-        ctk.CTkButton(
-            pv_foot, text="📂 打开输出目录", width=116, height=34, corner_radius=7,
+        self.btn_open_thumb_dir = ctk.CTkButton(
+            pv_foot, text="📂 打开输出目录", width=122, height=36, corner_radius=7,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
             border_width=1, border_color=COLOR_BORDER,
             command=self._on_open_materials_dir
-        ).pack(side="left")
+        )
+        self.btn_open_thumb_dir.pack(side="left")
 
         self.after(600, self._render_default_thumbnail_preview)
+
+    def _get_thumb_prompt_context(self) -> Dict[str, Any]:
+        drama_title = (self.current_drama_title or "").strip()
+        main_title = (
+            self.entry_thumb_main_title.get().strip()
+            if hasattr(self, "entry_thumb_main_title")
+            else drama_title
+        )
+        sub_title = ""
+        if hasattr(self, "entry_thumb_sub_title"):
+            sub_enabled = bool(self.chk_show_sub_title.get()) if hasattr(self, "chk_show_sub_title") else True
+            if sub_enabled:
+                sub_title = self.entry_thumb_sub_title.get().strip()
+        effective = main_title or drama_title or "短剧大片"
+        return {
+            "drama_title": effective,
+            "source_drama": drama_title or effective,
+            "main_title": main_title or drama_title,
+            "sub_title": sub_title,
+            "custom_prompt": self._get_thumb_prompt_text(),
+        }
+
+    def _get_current_drama_plot_hints(self, drama_title: str = "") -> Tuple[str, str, List[str]]:
+        """从已加载的片库详情缓存、收藏夹或列表中提取当前短剧的 series_id、本地缓存简介与题材标签"""
+        sid = (getattr(self, "current_drama_id", "") or "").strip()
+        intro = ""
+        tags: List[str] = []
+        safe_t = clean_title(drama_title or getattr(self, "current_drama_title", "") or "")
+
+        if hasattr(self, "series_detail_cache"):
+            det = self.series_detail_cache.get(sid) if sid else None
+            if det is None and safe_t:
+                for d_sid, d_val in self.series_detail_cache.items():
+                    if clean_title(d_val.get("title", "")) == safe_t:
+                        sid = sid or str(d_sid or "")
+                        det = d_val
+                        break
+            if isinstance(det, dict):
+                intro = (det.get("intro") or "").strip()
+                tags = list(det.get("tags") or [])
+
+        if (not sid or not tags) and hasattr(self, "favorites"):
+            fav = self.favorites.get(sid) if sid else None
+            if fav is None and safe_t:
+                for f_val in self.favorites.values():
+                    if clean_title(f_val.get("title", "")) == safe_t:
+                        fav = f_val
+                        break
+            if isinstance(fav, dict):
+                sid = sid or str(fav.get("series_id", "") or "")
+                if not tags:
+                    tags = list(fav.get("tags") or [])
+
+        if (not sid or not tags) and hasattr(self, "_current_library_items"):
+            for it in self._current_library_items:
+                it_sid = str(it.get("series_id", "") or "")
+                if (sid and it_sid == sid) or (safe_t and clean_title(it.get("title", "")) == safe_t):
+                    sid = sid or it_sid
+                    if not tags:
+                        tags = list(it.get("tags") or [])
+                    break
+
+        return sid, intro, tags
+
+    def _sync_subtitle_from_title(self, allow_llm: bool = False, variant_idx: Optional[int] = None) -> str:
+        if not hasattr(self, "entry_thumb_sub_title"):
+            return ""
+        drama_title = (self.current_drama_title or "").strip()
+        main_title = (
+            self.entry_thumb_main_title.get().strip()
+            if hasattr(self, "entry_thumb_main_title")
+            else drama_title
+        )
+        v_idx = getattr(self, "_sub_regen_counter", 0) if variant_idx is None else variant_idx
+        sid, cached_intro, cached_tags = self._get_current_drama_plot_hints(drama_title or main_title)
+        sub = AIService.generate_cover_subtitle(
+            drama_title=drama_title or main_title or "短剧大片",
+            main_title=main_title,
+            variant_idx=v_idx,
+            allow_llm=allow_llm,
+            series_id=sid,
+            plot_intro=cached_intro,
+            tags=cached_tags,
+        )
+        self._last_auto_thumb_sub = sub
+        self.entry_thumb_sub_title.delete(0, "end")
+        self.entry_thumb_sub_title.insert(0, sub)
+        return sub
+
+    def _sync_prompt_from_title_settings(self, allow_llm: bool = False, variant_idx: Optional[int] = None):
+        ctx = self._get_thumb_prompt_context()
+        v_idx = getattr(self, "_prompt_regen_counter", 0) if variant_idx is None else variant_idx
+        sid, cached_intro, cached_tags = self._get_current_drama_plot_hints(ctx["source_drama"])
+        style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(
+            drama_title=ctx["source_drama"],
+            variant_idx=v_idx,
+            main_title=ctx["main_title"],
+            sub_title=ctx["sub_title"],
+            allow_llm=allow_llm,
+            series_id=sid,
+            plot_intro=cached_intro,
+            tags=cached_tags,
+        )
+        self._current_thumb_ai_style = style
+        self._last_thumb_en_prompt = en_prompt
+        self._last_auto_thumb_prompt = cn_prompt
+        self._set_thumb_prompt_text(cn_prompt)
+
+    def _on_thumb_prompt_edited(self, *args):
+        cur = self._get_thumb_prompt_text()
+        auto_p = getattr(self, "_last_auto_thumb_prompt", "")
+        if not cur:
+            self._thumb_prompt_manual_edited = False
+        elif cur != auto_p:
+            self._thumb_prompt_manual_edited = True
+
+    def _on_thumb_main_title_changed(self, *args):
+        if not getattr(self, "_thumb_sub_manual_edited", False):
+            self._pending_sub_sync_from_title = True
+        self._pending_prompt_sync_from_title = True
+        self._on_thumb_param_changed()
+
+    def _on_thumb_subtitle_edited(self, *args):
+        if hasattr(self, "entry_thumb_sub_title"):
+            cur = self.entry_thumb_sub_title.get().strip()
+            auto_sub = getattr(self, "_last_auto_thumb_sub", "")
+            if not cur:
+                self._thumb_sub_manual_edited = False
+            elif cur != auto_sub:
+                self._thumb_sub_manual_edited = True
+        self._pending_prompt_sync_from_title = True
+        self._on_thumb_param_changed()
+
+    def _on_thumb_title_setting_changed(self, *args):
+        self._pending_prompt_sync_from_title = True
+        self._on_thumb_param_changed()
 
     def _on_thumb_param_changed(self, *args):
         if hasattr(self, "_thumb_debounce_timer") and self._thumb_debounce_timer:
@@ -6042,8 +6566,75 @@ class CPMovieApp(ctk.CTk):
         self._thumb_debounce_timer = self.after(150, self._apply_thumb_param_update)
 
     def _apply_thumb_param_update(self):
+        need_sub_sync = getattr(self, "_pending_sub_sync_from_title", False)
+        need_prompt_sync = getattr(self, "_pending_prompt_sync_from_title", False)
+        self._pending_sub_sync_from_title = False
+        self._pending_prompt_sync_from_title = False
+        if need_sub_sync and not getattr(self, "_thumb_sub_manual_edited", False):
+            self._sync_subtitle_from_title(allow_llm=False)
+        if need_prompt_sync and not getattr(self, "_thumb_prompt_manual_edited", False):
+            self._sync_prompt_from_title_settings(allow_llm=False)
         self._on_generate_thumbnail()
         self._save_app_settings()
+
+    def _on_ai_regenerate_subtitle(self):
+        drama_title = (self.current_drama_title or "").strip()
+        main_title = (
+            self.entry_thumb_main_title.get().strip()
+            if hasattr(self, "entry_thumb_main_title")
+            else drama_title
+        )
+        focus = main_title or drama_title
+        if not focus:
+            self.show_toast("⚠️ 请先填写主标题或选定短剧！", color=COLOR_DANGER)
+            return
+
+        cur_sub = (
+            self.entry_thumb_sub_title.get().strip()
+            if hasattr(self, "entry_thumb_sub_title")
+            else ""
+        )
+        self._thumb_sub_manual_edited = False
+        self._sub_regen_counter = getattr(self, "_sub_regen_counter", 0) + 1
+        var_idx = self._sub_regen_counter
+        sid, cached_intro, cached_tags = self._get_current_drama_plot_hints(drama_title or focus)
+        if hasattr(self, "chk_show_sub_title"):
+            self.chk_show_sub_title.select()
+        if hasattr(self, "btn_ai_gen_sub"):
+            self.btn_ai_gen_sub.configure(state="disabled", text="生成中...")
+        self.show_toast(f"🌐 正在联网获取《{focus}》剧情并生成 AI 副标题...")
+
+        def _worker():
+            new_sub, used_llm, err_msg = AIService.generate_cover_subtitle_with_status(
+                drama_title=drama_title or focus,
+                main_title=main_title,
+                variant_idx=var_idx,
+                allow_llm=True,
+                avoid_sub=cur_sub,
+                series_id=sid,
+                plot_intro=cached_intro,
+                tags=cached_tags,
+            )
+            def _apply():
+                if hasattr(self, "btn_ai_gen_sub") and self.btn_ai_gen_sub.winfo_exists():
+                    self.btn_ai_gen_sub.configure(state="normal", text="✨ AI生成")
+                if new_sub and hasattr(self, "entry_thumb_sub_title"):
+                    self._last_auto_thumb_sub = new_sub
+                    self.entry_thumb_sub_title.delete(0, "end")
+                    self.entry_thumb_sub_title.insert(0, new_sub)
+                    if not getattr(self, "_thumb_prompt_manual_edited", False):
+                        self._sync_prompt_from_title_settings(allow_llm=False)
+                    self._on_generate_thumbnail()
+                    self._save_app_settings()
+                    if used_llm:
+                        self.show_toast(f"✨ AI 已生成副标题：{new_sub}", duration_ms=3500)
+                    elif err_msg:
+                        self.show_toast(f"⚠️ AI 副标题调用失败({err_msg[:26]})，已用本地生成", color=COLOR_WARNING, duration_ms=4000)
+                    else:
+                        self.show_toast(f"✨ 已本地生成副标题：{new_sub}", duration_ms=3000)
+            self.safe_after(_apply)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _on_thumb_canvas_resize(self, event):
         if hasattr(self, "_canvas_resize_timer") and self._canvas_resize_timer:
@@ -6189,11 +6780,13 @@ class CPMovieApp(ctk.CTk):
                     self.chk_show_char.select()
                 # 检查是否已经是纯净透明免抠图
                 if ThumbnailGenerator.is_cutout_transparent(raw_img):
-                    self.lbl_char_status.configure(text=f"✅ 已载入纯净透明立绘: {os.path.basename(f)}", text_color=COLOR_SUCCESS)
+                    if hasattr(self, "lbl_char_status"):
+                        self.lbl_char_status.configure(text=f"✅ 已载入纯净透明立绘: {os.path.basename(f)}", text_color=COLOR_SUCCESS)
                     self._on_generate_thumbnail()
                 else:
                     # 普通海报/照片（带背景），自动在后台启动 AI 抠图以提炼纯净人物立绘，杜绝方形黑边
-                    self.lbl_char_status.configure(text=f"已载入原图: {os.path.basename(f)} (正在AI自动抠图...)", text_color=COLOR_ACCENT)
+                    if hasattr(self, "lbl_char_status"):
+                        self.lbl_char_status.configure(text=f"已载入原图: {os.path.basename(f)} (正在AI自动抠图...)", text_color=COLOR_ACCENT)
                     self._on_generate_thumbnail()
                     self._on_rembg_char()
             except Exception as e:
@@ -6203,7 +6796,8 @@ class CPMovieApp(ctk.CTk):
         if not self.char_img_obj:
             self.show_toast("⚠️ 请先选择主角原图！")
             return
-        self.lbl_char_status.configure(text="🤖 正在使用本地 AI 自动抠图...", text_color=COLOR_ACCENT)
+        if hasattr(self, "lbl_char_status"):
+            self.lbl_char_status.configure(text="🤖 正在使用本地 AI 自动抠图...", text_color=COLOR_ACCENT)
         def _rembg_task():
             try:
                 import tempfile
@@ -6218,13 +6812,17 @@ class CPMovieApp(ctk.CTk):
                 except Exception:
                     pass
                 self.char_img_obj = res
-                self.safe_after(lambda: [
-                    self.lbl_char_status.configure(text="✅ AI 抠图完成！背景已转为纯净透明", text_color=COLOR_SUCCESS),
-                    self._on_generate_thumbnail(),
+                def _ok_ui():
+                    if hasattr(self, "lbl_char_status"):
+                        self.lbl_char_status.configure(text="✅ AI 抠图完成！背景已转为纯净透明", text_color=COLOR_SUCCESS)
+                    self._on_generate_thumbnail()
                     self.show_toast("✨ AI 抠图完成！已升级为纯净立体立绘")
-                ])
+                self.safe_after(_ok_ui)
             except Exception as e:
-                self.safe_after(lambda: self.lbl_char_status.configure(text=f"抠图失败: {e}", text_color=COLOR_WARNING))
+                def _err_ui():
+                    if hasattr(self, "lbl_char_status"):
+                        self.lbl_char_status.configure(text=f"抠图失败: {e}", text_color=COLOR_WARNING)
+                self.safe_after(_err_ui)
         threading.Thread(target=_rembg_task, daemon=True).start()
 
     def _update_thumb_ai_status_label(self):
@@ -6232,13 +6830,13 @@ class CPMovieApp(ctk.CTk):
             return
         cfg = AIService.load_settings()
         if self.custom_ai_bg is not None:
-            self.lbl_thumb_ai_status.configure(text="✨ 当前已载入 16:9 完整封面底图 (人物+场景)", text_color=COLOR_SUCCESS)
+            self.lbl_thumb_ai_status.configure(text="✨ 当前已载入 16:9 完整封面底图", text_color=COLOR_SUCCESS)
         elif cfg.get("api_key"):
             mod = cfg.get("model", "FLUX.1")
             short_mod = mod.split("/")[-1]
-            self.lbl_thumb_ai_status.configure(text=f"🟢 AI 生图就绪: {short_mod} (点击一键生成)", text_color=COLOR_SUCCESS)
+            self.lbl_thumb_ai_status.configure(text=f"🟢 AI 生图就绪: {short_mod}", text_color=COLOR_SUCCESS)
         else:
-            self.lbl_thumb_ai_status.configure(text="⚪ 未配置 AI 密钥 (点击左侧【⚙ 设置】配置)", text_color=COLOR_TEXT_MUTED)
+            self.lbl_thumb_ai_status.configure(text="⚪ 未配置 AI 密钥 (可在左侧【⚙ 设置】配置)", text_color=COLOR_TEXT_MUTED)
 
     def _get_thumb_prompt_text(self) -> str:
         if not hasattr(self, "entry_thumb_prompt"):
@@ -6258,22 +6856,66 @@ class CPMovieApp(ctk.CTk):
             self.entry_thumb_prompt.insert(0, val)
 
     def _on_ai_regenerate_cover_prompt(self):
-        drama = self.current_drama_title or (self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else "")
-        if not drama:
-            self.show_toast("⚠️ 请先选定或输入短剧名称！", color=COLOR_DANGER)
+        ctx = self._get_thumb_prompt_context()
+        focus_title = ctx["main_title"] or ctx["sub_title"] or ctx["source_drama"]
+        if not focus_title:
+            self.show_toast("⚠️ 请先填写主标题/副标题或选定短剧！", color=COLOR_DANGER)
             return
 
+        self._thumb_prompt_manual_edited = False
         self._prompt_regen_counter = getattr(self, "_prompt_regen_counter", 0) + 1
         var_idx = self._prompt_regen_counter
-        self.show_toast(f"🤖 AI 正在为《{drama}》重新生成高冲击力生图提示词...")
+        auto_refresh_sub = (not getattr(self, "_thumb_sub_manual_edited", False)) or (not ctx["sub_title"])
+
+        sid, cached_intro, cached_tags = self._get_current_drama_plot_hints(ctx["source_drama"])
+        if hasattr(self, "btn_ai_gen_prompt"):
+            self.btn_ai_gen_prompt.configure(state="disabled", text="⏳ 正在根据标题生成...")
+        self.show_toast(f"🤖 正在联网检索《{focus_title}》剧情并生成副标题与提示词...")
 
         def _worker():
-            style, cn_prompt, en_prompt = AIService.generate_drama_cover_prompt(drama, variant_idx=var_idx)
+            plan = {"genre": "都市豪门", "sub_title": ctx["sub_title"], "cn_prompt": "", "en_prompt": ""}
+            try:
+                plan = AIService.generate_drama_cover_plan(
+                    drama_title=ctx["source_drama"],
+                    variant_idx=var_idx,
+                    main_title=ctx["main_title"],
+                    sub_title=ctx["sub_title"],
+                    allow_llm=True,
+                    auto_sub=auto_refresh_sub,
+                    series_id=sid,
+                    plot_intro=cached_intro,
+                    tags=cached_tags,
+                )
+            except Exception:
+                plan = AIService.generate_drama_cover_plan(
+                    drama_title=ctx["source_drama"],
+                    variant_idx=var_idx,
+                    main_title=ctx["main_title"],
+                    sub_title=ctx["sub_title"],
+                    allow_llm=False,
+                    auto_sub=auto_refresh_sub,
+                    series_id=sid,
+                    plot_intro=cached_intro,
+                    tags=cached_tags,
+                )
+
             def _apply():
-                self._current_thumb_ai_style = style
-                self._set_thumb_prompt_text(cn_prompt)
-                self._on_generate_thumbnail()
-                self.show_toast(f"✨ AI 已为《{drama}》生成全新视角专属提示词！")
+                if hasattr(self, "btn_ai_gen_prompt") and self.btn_ai_gen_prompt.winfo_exists():
+                    self.btn_ai_gen_prompt.configure(state="normal", text="🤖 根据标题生成提示词")
+                gen_sub = (plan.get("sub_title") or "").strip()
+                if auto_refresh_sub and gen_sub and hasattr(self, "entry_thumb_sub_title"):
+                    self._last_auto_thumb_sub = gen_sub
+                    self.entry_thumb_sub_title.delete(0, "end")
+                    self.entry_thumb_sub_title.insert(0, gen_sub)
+                cn_prompt = plan.get("cn_prompt", "")
+                if cn_prompt:
+                    self._current_thumb_ai_style = plan.get("genre", "都市豪门")
+                    self._last_thumb_en_prompt = plan.get("en_prompt", "")
+                    self._last_auto_thumb_prompt = cn_prompt
+                    self._set_thumb_prompt_text(cn_prompt)
+                    self._on_generate_thumbnail()
+                    self._save_app_settings()
+                    self.show_toast(f"✨ AI 已为《{focus_title}》更新艺术字提示词！")
             self.safe_after(_apply)
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -6286,29 +6928,34 @@ class CPMovieApp(ctk.CTk):
                 self._switch_page("settings")
             return
 
+        ctx = self._get_thumb_prompt_context()
         genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
-        prompt = self._get_thumb_prompt_text()
-        drama = self.current_drama_title or "短剧"
+        en_hint = getattr(self, "_last_thumb_en_prompt", "")
 
-        self.btn_gen_ai_bg.configure(state="disabled", text="⏳ 正在调用 AI 绘图中 (约3~6秒)...")
+        self.btn_gen_ai_bg.configure(state="disabled", text="⏳ 正在生成 16:9 封面底图...")
         self.show_toast("🤖 已向 AI 模型发起 16:9 场景生成请求，请稍候...")
 
         def _task():
             ok, msg, img = AIService.generate_16_9_background(
-                drama_title=drama,
+                drama_title=ctx["source_drama"],
                 style_genre=genre,
-                custom_prompt=prompt
+                custom_prompt=ctx["custom_prompt"],
+                main_title=ctx["main_title"],
+                sub_title=ctx["sub_title"],
+                en_prompt_hint=en_hint,
             )
             def _done():
-                self.btn_gen_ai_bg.configure(state="normal", text="✨ AI 一键生成完整封面图 (人物+场景)")
+                if hasattr(self, "btn_gen_ai_bg") and self.btn_gen_ai_bg.winfo_exists():
+                    self.btn_gen_ai_bg.configure(state="normal", text="✨ AI 一键生成 16:9 封面底图")
                 if ok and img:
                     self.custom_ai_bg = img
                     self._update_thumb_ai_status_label()
                     self._on_generate_thumbnail()
-                    self.show_toast("✨ 16:9 完整封面图（包含人物与场景）已成功生成并载入！")
+                    self.show_toast("✨ 16:9 封面底图已生成并载入实时预览！")
                     self.char_img_obj = None
                 else:
-                    self.lbl_thumb_ai_status.configure(text=f"⚠️ 生成失败: {msg[:25]}", text_color=COLOR_DANGER)
+                    if hasattr(self, "lbl_thumb_ai_status"):
+                        self.lbl_thumb_ai_status.configure(text=f"⚠️ 生成失败: {msg[:28]}", text_color=COLOR_DANGER)
                     messagebox.showerror("AI 生成异常", f"生成背景未成功:\n{msg}\n\n请检查【设置】中的 API Key 或网络连通性。")
             self.safe_after(_done)
 
@@ -6391,9 +7038,12 @@ class CPMovieApp(ctk.CTk):
         if not self.current_thumbnail:
             messagebox.showwarning("提示", "请先填写标题或载入短剧后再导出封面！")
             return
-        drama_name = self.current_drama_title or "短剧"
-        default_thumb_name = f"《{drama_name}》_YouTube爆款封面_1280x720.jpg"
-        save_target_dir = self.get_current_drama_dir(drama_name)
+        drama_name = self.current_drama_title or (
+            self.entry_thumb_main_title.get().strip() if hasattr(self, "entry_thumb_main_title") else ""
+        ) or "短剧"
+        safe_drama_name = clean_title(drama_name) or "短剧"
+        default_thumb_name = f"《{safe_drama_name}》_YouTube爆款封面_1280x720.jpg"
+        save_target_dir = self.get_drama_cover_export_dir(drama_name)
         os.makedirs(save_target_dir, exist_ok=True)
         f = filedialog.asksaveasfilename(
             title="保存 YouTube 爆款封面", defaultextension=".jpg",
@@ -6405,18 +7055,23 @@ class CPMovieApp(ctk.CTk):
             try:
                 ThumbnailGenerator.save_thumbnail_image(self.current_thumbnail, f)
                 self.last_saved_thumb = f
-                if hasattr(self, "btn_open_saved_thumb"):
-                    self.btn_open_saved_thumb.pack(fill="x", padx=16, pady=(4, 0))
-                if hasattr(self, "btn_send_thumb_to_pub"):
-                    self.btn_send_thumb_to_pub.pack(fill="x", padx=16, pady=(4, 0))
+                self._last_cover_export_file = f
                 messagebox.showinfo("成功", f"🎉 YouTube 爆款封面已成功导出至:\n{f}")
             except Exception as e:
                 messagebox.showerror("导出失败", f"封面保存遇到异常: {e}")
 
     def _on_open_saved_thumb(self):
-        f = getattr(self, "last_saved_thumb", "")
+        f = getattr(self, "_last_cover_export_file", "") or getattr(self, "last_saved_thumb", "")
         if f and os.path.exists(f):
-            os.system(f'explorer /select,"{os.path.abspath(f)}"')
+            try:
+                subprocess.Popen(["explorer", f"/select,{os.path.abspath(f)}"])
+                return
+            except Exception:
+                pass
+        drama_cover_dir = self.get_drama_cover_export_dir()
+        cover_dir = drama_cover_dir if os.path.exists(drama_cover_dir) else self.get_cover_export_dir()
+        if os.path.exists(cover_dir):
+            os.startfile(cover_dir)
         else:
             cur = self.get_current_drama_dir()
             if os.path.exists(cur):
@@ -6425,207 +7080,249 @@ class CPMovieApp(ctk.CTk):
                 os.startfile(self.default_download_dir)
 
     def _on_copy_thumb_prompt(self):
-        """一键复制当前 AI 场景生图的完整标准英文提示词到系统剪贴板"""
+        """一键复制当前根据标题设置生成的完整标准英文生图提示词"""
+        ctx = self._get_thumb_prompt_context()
         genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
-        custom_p = self._get_thumb_prompt_text()
-        drama_title = self.current_drama_title or "短剧"
-        pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
+        pos_p, _ = AIService.build_full_prompt(
+            drama_title=ctx["source_drama"],
+            style_genre=genre,
+            custom_prompt=ctx["custom_prompt"],
+            main_title=ctx["main_title"],
+            sub_title=ctx["sub_title"],
+            en_prompt_hint=getattr(self, "_last_thumb_en_prompt", ""),
+        )
         try:
             self.clipboard_clear()
             self.clipboard_append(pos_p)
-            self.show_toast("📋 AI 场景生图英文提示词已复制到剪贴板！可直接粘贴至 Midjourney / SD / Web 端使用")
+            self.show_toast("📋 完整英文生图提示词已复制到剪贴板！")
         except Exception as e:
             messagebox.showerror("剪贴板异常", f"无法写入剪贴板: {e}")
 
-    def _on_view_full_prompt_dialog(self):
-        """弹出提示词详情预览窗口，支持查看与单独复制正向/负向提示词"""
-        genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
-        custom_p = self._get_thumb_prompt_text()
-        drama_title = self.current_drama_title or "短剧"
-        pos_p, neg_p = AIService.build_full_prompt(drama_title, genre, custom_p)
+    def _find_drama_poster_info(self, drama_title: str) -> Tuple[str, str, List[str]]:
+        """查找短剧的 series_id、官方海报 URL 及本地候选海报路径（优先高清原图，跳过透明抠图）"""
+        sid = (getattr(self, "current_drama_id", "") or "").strip()
+        cover_url = ""
+        cover_path_hint = ""
+        safe_t = clean_title(drama_title)
 
-        dlg = ctk.CTkToplevel(self)
-        dlg.title(f"AI 封面生图提示词清单 - 《{drama_title}》")
-        dlg.geometry("720x580")
-        dlg.attributes("-topmost", True)
-        dlg.configure(fg_color=COLOR_BG)
+        if hasattr(self, "custom_active_dramas"):
+            for k, d in self.custom_active_dramas.items():
+                if (sid and str(d.get("series_id", "")) == sid) or (safe_t and clean_title(k) == safe_t):
+                    sid = sid or str(d.get("series_id", "") or "")
+                    cover_url = cover_url or d.get("cover_url", "") or d.get("cover", "")
+                    cover_path_hint = cover_path_hint or d.get("cover_path", "")
+                    break
 
-        f_main = ctk.CTkFrame(dlg, fg_color="transparent")
-        f_main.pack(fill="both", expand=True, padx=20, pady=20)
+        if (not sid or not cover_url) and hasattr(self, "favorites"):
+            if sid and sid in self.favorites:
+                cover_url = cover_url or self.favorites[sid].get("cover", "")
+            elif safe_t:
+                for fav in self.favorites.values():
+                    if clean_title(fav.get("title", "")) == safe_t:
+                        sid = sid or str(fav.get("series_id", "") or "")
+                        cover_url = cover_url or fav.get("cover", "")
+                        break
 
-        ctk.CTkLabel(
-            f_main, text="生图英文提示词 (Prompt):",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), text_color=COLOR_ACCENT
-        ).pack(anchor="w", pady=(0, 6))
+        if (not sid or not cover_url) and hasattr(self, "series_detail_cache"):
+            if sid and sid in self.series_detail_cache:
+                cover_url = cover_url or self.series_detail_cache[sid].get("cover", "")
+            elif safe_t:
+                for d_sid, det in self.series_detail_cache.items():
+                    if clean_title(det.get("title", "")) == safe_t:
+                        sid = sid or str(d_sid or "")
+                        cover_url = cover_url or det.get("cover", "")
+                        break
 
-        txt_pos = ctk.CTkTextbox(f_main, height=130, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        txt_pos.insert("1.0", pos_p)
-        txt_pos.pack(fill="x", pady=(0, 6))
+        if (not sid or not cover_url) and hasattr(self, "_current_library_items"):
+            for it in self._current_library_items:
+                it_sid = str(it.get("series_id", "") or "")
+                if (sid and it_sid == sid) or (safe_t and clean_title(it.get("title", "")) == safe_t):
+                    sid = sid or it_sid
+                    cover_url = cover_url or it.get("cover", "")
+                    break
 
-        r_copy_pos = ctk.CTkFrame(f_main, fg_color="transparent")
-        r_copy_pos.pack(fill="x", pady=(0, 12))
-        def _copy_pos():
-            self.clipboard_clear()
-            self.clipboard_append(pos_p)
-            self.show_toast("📋 正向提示词已复制！")
-        ctk.CTkButton(r_copy_pos, text="📋 复制正向提示词", width=140, height=30, corner_radius=7, fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER, command=_copy_pos).pack(side="left")
+        candidates: List[str] = []
+        if sid:
+            candidates.extend([
+                os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg"),
+                os.path.join(self.lib_cache_dir, f"{sid}.jpg"),
+                os.path.join(self.lib_cache_dir, f"{sid}_180x240.jpg"),
+            ])
+        for p in (cover_path_hint, getattr(self, "current_drama_cover_path", "")):
+            if p and "_cutout" not in os.path.basename(p).lower():
+                candidates.append(p)
 
-        ctk.CTkLabel(
-            f_main, text="负向提示词 (Negative Prompt):",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13, weight="bold"), text_color=COLOR_DANGER
-        ).pack(anchor="w", pady=(0, 6))
+        seen = set()
+        uniq_cands: List[str] = []
+        for p in candidates:
+            if p and p not in seen:
+                seen.add(p)
+                uniq_cands.append(p)
+        return sid, cover_url, uniq_cands
 
-        txt_neg = ctk.CTkTextbox(f_main, height=75, font=ctk.CTkFont(family=FONT_FAMILY, size=11))
-        txt_neg.insert("1.0", neg_p)
-        txt_neg.pack(fill="x", pady=(0, 6))
+    def _on_export_prompt_and_poster(self):
+        """一键将当前 AI 生图提示词（中英文）与短剧原片海报导出至设置的导出封面目录"""
+        ctx = self._get_thumb_prompt_context()
+        drama_name = (self.current_drama_title or ctx["main_title"] or ctx["source_drama"] or "短剧").strip()
+        safe_drama_name = clean_title(drama_name) or "短剧"
 
-        r_copy_neg = ctk.CTkFrame(f_main, fg_color="transparent")
-        r_copy_neg.pack(fill="x", pady=(0, 12))
-        def _copy_neg():
-            self.clipboard_clear()
-            self.clipboard_append(neg_p)
-            self.show_toast("📋 负向提示词已复制！")
-        ctk.CTkButton(r_copy_neg, text="📋 复制负向提示词", width=140, height=30, corner_radius=7, fg_color=COLOR_SIDEBAR, hover_color=COLOR_SIDEBAR_HOVER, text_color=COLOR_TEXT_MAIN, border_width=1, border_color=COLOR_BORDER, command=_copy_neg).pack(side="left")
-
-        # 当前工坊配置参数说明
-        f_cfg = ctk.CTkFrame(f_main, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color=COLOR_BORDER)
-        f_cfg.pack(fill="x", pady=(4, 0))
-        f_in = ctk.CTkFrame(f_cfg, fg_color="transparent")
-        f_in.pack(fill="x", padx=12, pady=8)
-        ctk.CTkLabel(
-            f_in, text=f"⚙️ 当前选定短剧：《{drama_title}》 (AI 已根据剧集剧情自动生成视觉方案)",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=11, weight="bold"), text_color=COLOR_TEXT_MAIN
-        ).pack(anchor="w")
-        if custom_p:
-            ctk.CTkLabel(
-                f_in, text=f"📝 画面设定描述：{custom_p}",
-                font=ctk.CTkFont(family=FONT_FAMILY, size=10), text_color=COLOR_TEXT_SUB
-            ).pack(anchor="w", pady=(2, 0))
-
-    def _on_export_thumbnail_materials(self):
-        """一键导出封面提示词与海报资料 (00_封面提示词与设计文案.txt、01_原片海报.jpg)"""
+        export_dir = self.get_drama_cover_export_dir(drama_name)
         try:
-            # 1. 解析当前短剧剧名与集数，若未明确选定则自动回退并选定默认短剧
-            drama_title = self.current_drama_title
-            if not drama_title:
-                all_dramas = self.get_all_available_dramas()
-                if all_dramas:
-                    d = all_dramas[0]
-                    self.set_current_active_drama(
-                        series_id=d.get("series_id", ""),
-                        title=d.get("title", ""),
-                        ep_count=d.get("ep_count", 0),
-                        save_dir=d.get("save_dir", "")
-                    )
-                    drama_title = self.current_drama_title
-                elif hasattr(self, "favorites") and self.favorites:
-                    fav_item = list(self.favorites.values())[0]
-                    self.set_current_active_drama(
-                        series_id=fav_item.get("series_id", ""),
-                        title=fav_item.get("title", ""),
-                        ep_count=fav_item.get("episode_count", 0)
-                    )
-                    drama_title = self.current_drama_title
-
-            if not drama_title:
-                drama_title = "短剧大片"
-                self.current_drama_title = "短剧大片"
-                self.current_drama_ep_count = 69
-
-            ep_count = self.current_drama_ep_count or 69
-            params = self._get_active_thumb_params()
-            main_t = params["main_title"]
-            sub_t = params["sub_title"]
-            badge = params["badge_text"]
-            bg_style = params["style"]
-            show_4k = params["show_4k"]
-            genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
-            custom_p = self._get_thumb_prompt_text()
-
-            # 2. 确保海报与立绘资源已就绪
-            if not self.char_img_obj:
-                cand_list = [
-                    self.current_drama_cover_path,
-                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}_cutout.png") if self.current_drama_id else "",
-                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}_orig.jpg") if self.current_drama_id else "",
-                    os.path.join(self.lib_cache_dir, f"{self.current_drama_id}.jpg") if self.current_drama_id else "",
-                    os.path.join(current_dir, "test_shoufu_v2.jpg"),
-                    os.path.join(current_dir, "test_shoufu.jpg"),
-                    os.path.join(self.lib_cache_dir, "test_shoufu.jpg")
-                ]
-                for cand in cand_list:
-                    if cand and os.path.exists(cand):
-                        try:
-                            self.char_img_obj = Image.open(cand).convert("RGBA")
-                            if not self.current_drama_cover_path:
-                                self.current_drama_cover_path = cand
-                            break
-                        except Exception:
-                            pass
-
-            if not self.current_thumbnail:
-                self._on_generate_thumbnail()
-
-            # 3. 确定资料输出目录：直接导出至该短剧的下载目录下，下载在哪里看，导出资料就在哪里！
-            drama_dir = self.get_current_drama_dir(drama_title)
-            os.makedirs(drama_dir, exist_ok=True)
-            safe_dname = clean_title(drama_title) or "短剧"
-            suggested_folder_name = f"《{safe_dname}》_封面素材"
-            pkg_dir = os.path.join(drama_dir, suggested_folder_name)
-            os.makedirs(pkg_dir, exist_ok=True)
-
-            # 4. 执行资料一键生成与打包
-            ok, msg, files = ThumbnailGenerator.export_materials_bundle(
-                output_dir=pkg_dir,
-                drama_title=drama_title,
-                ep_count=ep_count,
-                show_character=False,
-                show_main_title=params["show_main_title"],
-                main_title=params["main_title"],
-                show_sub_title=params["show_sub_title"],
-                sub_title=params["sub_title"],
-                sub_title_pos=params["sub_title_pos"],
-                show_badge=params["show_badge"],
-                badge_text=params["badge_text"],
-                badge_pos=params["badge_pos"],
-                show_watermark=params["show_watermark"],
-                watermark_text=params["watermark_text"],
-                watermark_pos=params["watermark_pos"],
-                style_genre=genre,
-                bg_style=bg_style,
-                custom_prompt=custom_p,
-                char_img=self.char_img_obj,
-                orig_cover_path=self.current_drama_cover_path,
-                custom_bg=self.custom_ai_bg,
-                final_thumbnail=self.current_thumbnail,
-                show_4k=show_4k
-            )
-
-            if ok:
-                self.last_materials_dir = pkg_dir
-                if hasattr(self, "btn_open_materials"):
-                    self.btn_open_materials.pack(fill="x", padx=16, pady=(4, 0))
-
-                file_list_str = "\n".join(f"  • {f}" for f in files)
-                try:
-                    os.startfile(pkg_dir)
-                except Exception:
-                    pass
-                self.show_toast(f"✅ 《{drama_title}》封面素材导出成功！")
-                messagebox.showinfo(
-                    "封面素材导出成功",
-                    f"🎉 《{drama_title}》封面生图提示词与海报素材已导出完成！\n\n保存路径:\n{pkg_dir}\n\n包含文件:\n{file_list_str}\n\n已自动为您在资源管理器中打开该文件夹！",
-                    parent=self
-                )
-            else:
-                messagebox.showerror("导出失败", f"资料导出遇到异常:\n{msg}", parent=self)
+            os.makedirs(export_dir, exist_ok=True)
         except Exception as e:
-            messagebox.showerror("导出异常", f"导出资料时发生错误: {e}", parent=self)
+            messagebox.showerror("导出失败", f"无法创建导出封面目录:\n{export_dir}\n\n{e}", parent=self)
+            return
+
+        genre = getattr(self, "_current_thumb_ai_style", "都市豪门")
+        pos_p, neg_p = AIService.build_full_prompt(
+            drama_title=ctx["source_drama"],
+            style_genre=genre,
+            custom_prompt=ctx["custom_prompt"],
+            main_title=ctx["main_title"],
+            sub_title=ctx["sub_title"],
+            en_prompt_hint=getattr(self, "_last_thumb_en_prompt", ""),
+        )
+        cn_prompt = ctx["custom_prompt"]
+        sid, cover_url, poster_cands = self._find_drama_poster_info(ctx["source_drama"])
+        char_snapshot = None
+        if self.char_img_obj is not None and not ThumbnailGenerator.is_cutout_transparent(self.char_img_obj):
+            char_snapshot = self.char_img_obj.copy()
+
+        if hasattr(self, "btn_export_thumb_prompt"):
+            self.btn_export_thumb_prompt.configure(state="disabled", text="⏳ 导出中...")
+
+        def _worker():
+            exported_files: List[str] = []
+            txt_path = os.path.join(export_dir, f"《{safe_drama_name}》_生图提示词.txt")
+            poster_path = os.path.join(export_dir, f"《{safe_drama_name}》_原片海报.jpg")
+            poster_exported = False
+            err_msg = ""
+
+            try:
+                now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+                txt_lines = [
+                    "=" * 72,
+                    f"《{drama_name}》封面生图提示词",
+                    "=" * 72,
+                    f"生成时间: {now_str}",
+                    f"主标题: {ctx['main_title'] or '(未设置)'}",
+                    f"副标题: {ctx['sub_title'] or '(未设置)'}",
+                    f"视觉风格: {genre}",
+                    "",
+                    "【一、中文构图与艺术字提示词】",
+                    cn_prompt or "(无)",
+                    "",
+                    "【二、完整英文生图提示词 (Positive Prompt)】",
+                    pos_p,
+                    "",
+                    "【三、负向提示词 (Negative Prompt)】",
+                    neg_p,
+                    "=" * 72,
+                ]
+                with open(txt_path, "w", encoding="utf-8") as fp:
+                    fp.write("\n".join(txt_lines))
+                exported_files.append(os.path.basename(txt_path))
+
+                # 优先确保获取原片高清海报
+                orig_cache = os.path.join(self.lib_cache_dir, f"{sid}_orig.jpg") if sid else ""
+                downloaded_bytes = None
+                if (not orig_cache or not os.path.exists(orig_cache) or os.path.getsize(orig_cache) <= 1000) and cover_url:
+                    try:
+                        import requests
+                        from engine.hongguo_api import HEADERS
+                        r = requests.get(cover_url, headers=HEADERS, timeout=10)
+                        if r.status_code == 200 and r.content:
+                            if orig_cache:
+                                os.makedirs(self.lib_cache_dir, exist_ok=True)
+                                with open(orig_cache, "wb") as f_orig:
+                                    f_orig.write(r.content)
+                            else:
+                                downloaded_bytes = r.content
+                    except Exception:
+                        pass
+
+                chosen_src = ""
+                for cand in poster_cands:
+                    if cand and os.path.exists(cand) and os.path.getsize(cand) > 500:
+                        chosen_src = cand
+                        break
+
+                if downloaded_bytes:
+                    try:
+                        import io
+                        with Image.open(io.BytesIO(downloaded_bytes)) as im:
+                            im.convert("RGB").save(poster_path, "JPEG", quality=95)
+                        poster_exported = True
+                    except Exception:
+                        pass
+
+                if not poster_exported and chosen_src:
+                    try:
+                        with Image.open(chosen_src) as im:
+                            if (im.format or "").upper() == "JPEG" and im.mode == "RGB":
+                                shutil.copy2(chosen_src, poster_path)
+                            else:
+                                im.convert("RGB").save(poster_path, "JPEG", quality=95)
+                        poster_exported = True
+                    except Exception:
+                        pass
+                elif not poster_exported and char_snapshot is not None:
+                    try:
+                        char_snapshot.convert("RGB").save(poster_path, "JPEG", quality=95)
+                        poster_exported = True
+                    except Exception:
+                        pass
+
+                if poster_exported:
+                    exported_files.append(os.path.basename(poster_path))
+            except Exception as e:
+                err_msg = str(e)
+
+            def _done():
+                if hasattr(self, "btn_export_thumb_prompt") and self.btn_export_thumb_prompt.winfo_exists():
+                    self.btn_export_thumb_prompt.configure(state="normal", text="📤 导出提示词")
+                if err_msg:
+                    messagebox.showerror("导出失败", f"导出提示词与海报失败:\n{err_msg}", parent=self)
+                    return
+
+                self.last_materials_dir = export_dir
+                self._last_cover_export_file = poster_path if poster_exported else txt_path
+                files_list = "\n".join(f"  • {fn}" for fn in exported_files)
+                if poster_exported:
+                    self.show_toast(f"✅ 已导出提示词与海报至: {export_dir}", duration_ms=3500)
+                    messagebox.showinfo(
+                        "导出成功",
+                        f"🎉 《{drama_name}》生图提示词与原片海报已导出至:\n{export_dir}\n\n导出文件:\n{files_list}",
+                        parent=self,
+                    )
+                else:
+                    self.show_toast(f"✅ 已导出提示词（未找到该剧原片海报）", color=COLOR_WARNING, duration_ms=3500)
+                    messagebox.showinfo(
+                        "提示词已导出",
+                        f"📝 《{drama_name}》生图提示词已导出至:\n{export_dir}\n\n导出文件:\n{files_list}\n\n注：当前短剧未检测到原片海报（从片库选定短剧后可一并导出高清原片海报）。",
+                        parent=self,
+                    )
+
+            self.safe_after(_done)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _on_open_materials_dir(self):
-        f = getattr(self, "last_materials_dir", "")
-        if f and os.path.exists(f):
-            os.startfile(f)
+        target = getattr(self, "_last_cover_export_file", "") or getattr(self, "last_saved_thumb", "")
+        if target and os.path.exists(target):
+            try:
+                subprocess.Popen(["explorer", f"/select,{os.path.abspath(target)}"])
+                return
+            except Exception:
+                pass
+        drama_cover_dir = self.get_drama_cover_export_dir()
+        cover_dir = drama_cover_dir if os.path.exists(drama_cover_dir) else self.get_cover_export_dir()
+        try:
+            os.makedirs(cover_dir, exist_ok=True)
+        except Exception:
+            pass
+        if cover_dir and os.path.exists(cover_dir):
+            os.startfile(cover_dir)
             return
         cur = self.get_current_drama_dir()
         if os.path.exists(cur):
@@ -6634,8 +7331,7 @@ class CPMovieApp(ctk.CTk):
             os.startfile(self.default_download_dir)
 
     def _on_change_materials_dir(self):
-        # 统一使用单一工作区与下载设置
-        self._on_change_download_dir()
+        self._on_change_cover_export_dir()
 
     # =========================================================================
     # 模块 5: 视频文案资料 (macOS 头部 + 暖石上下文条 + 白卡下划线页签)
@@ -7745,12 +8441,14 @@ class CPMovieApp(ctk.CTk):
 
         # 2. 查找 1280x720 封面
         candidate_cov = getattr(self, "last_saved_thumb", "")
+        drama_cover_dir = self.get_drama_cover_export_dir(drama_name)
+        cover_export_dir = self.get_cover_export_dir()
         if not candidate_cov or not os.path.exists(candidate_cov):
-            for s_dir in [materials_pkg, drama_dir, self.default_download_dir, getattr(self, "default_output_dir", "")]:
+            for s_dir in [drama_cover_dir, cover_export_dir, materials_pkg, drama_dir, self.default_download_dir, getattr(self, "default_output_dir", "")]:
                 if s_dir and os.path.exists(s_dir):
                     try:
                         for f in os.listdir(s_dir):
-                            if f.endswith((".jpg", ".png")) and (drama_name in f or "封面" in f or "Cover" in f or "02_" in f or "1280x720" in f):
+                            if f.endswith((".jpg", ".png")) and "海报" not in f and (drama_name in f or "封面" in f or "Cover" in f or "02_" in f or "1280x720" in f):
                                 candidate_cov = os.path.join(s_dir, f)
                                 break
                     except Exception:
@@ -7803,11 +8501,22 @@ class CPMovieApp(ctk.CTk):
             self.entry_pub_video.insert(0, f)
 
     def _on_browse_pub_cover(self):
+        drama_cover_dir = self.get_drama_cover_export_dir()
+        cover_dir = self.get_cover_export_dir()
         drama_dir = self.get_current_drama_dir()
         m1 = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_全套资料")
         m2 = os.path.join(drama_dir, f"《{clean_title(self.current_drama_title or '')}》_封面全套材料包")
         materials_pkg = m1 if os.path.exists(m1) else m2
-        init_dir = materials_pkg if os.path.exists(materials_pkg) else (drama_dir if os.path.exists(drama_dir) else self.default_download_dir)
+        if drama_cover_dir and os.path.exists(drama_cover_dir):
+            init_dir = drama_cover_dir
+        elif cover_dir and os.path.exists(cover_dir):
+            init_dir = cover_dir
+        elif os.path.exists(materials_pkg):
+            init_dir = materials_pkg
+        elif os.path.exists(drama_dir):
+            init_dir = drama_dir
+        else:
+            init_dir = self.default_download_dir
         f = filedialog.askopenfilename(
             title="选择 1280x720 爆款封面图片",
             filetypes=[("图片文件 (*.jpg;*.jpeg;*.png)", "*.jpg;*.jpeg;*.png"), ("所有文件", "*.*")],
@@ -8258,7 +8967,48 @@ class CPMovieApp(ctk.CTk):
 
         ctk.CTkLabel(
             g_dir,
-            text="分集视频、导出的封面素材、文案资料及长片均保存在该目录下的对应短剧文件夹中。",
+            text="分集视频、文案资料及长片均保存在该目录下的对应短剧文件夹中。",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            text_color=COLOR_TEXT_MUTED, anchor="w"
+        ).pack(anchor="w", pady=(8, 0))
+
+        ctk.CTkLabel(
+            g_dir, text="导出封面目录",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=14, weight="bold"),
+            text_color=COLOR_TEXT_MAIN, anchor="w"
+        ).pack(anchor="w", pady=(14, 8))
+
+        cover_folder_row = ctk.CTkFrame(g_dir, fg_color="transparent")
+        cover_folder_row.pack(fill="x")
+
+        self.set_entry_cover_dir = ctk.CTkEntry(
+            cover_folder_row, height=38, corner_radius=7,
+            fg_color=COLOR_CARD, border_width=1, border_color=COLOR_BORDER_STRONG,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12)
+        )
+        self.set_entry_cover_dir.insert(0, self.get_cover_export_dir())
+        self.set_entry_cover_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.set_entry_mat_dir = self.set_entry_cover_dir
+
+        ctk.CTkButton(
+            cover_folder_row, text="📁 选择文件夹", width=110, height=38, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_MAIN,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_change_cover_export_dir
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            cover_folder_row, text="↗ 打开目录", width=92, height=38, corner_radius=7,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+            fg_color=COLOR_CARD, hover_color=COLOR_SIDEBAR, text_color=COLOR_TEXT_SUB,
+            border_width=1, border_color=COLOR_BORDER,
+            command=self._on_open_cover_export_dir
+        ).pack(side="left")
+
+        ctk.CTkLabel(
+            g_dir,
+            text="爆款封面工坊导出的生图提示词、原片海报及 1280×720 封面默认保存在此目录下的对应短剧文件夹中。",
             font=ctk.CTkFont(family=FONT_FAMILY, size=12),
             text_color=COLOR_TEXT_MUTED, anchor="w"
         ).pack(anchor="w", pady=(8, 0))
@@ -8620,7 +9370,6 @@ class CPMovieApp(ctk.CTk):
         if f:
             self.default_download_dir = f
             self.default_output_dir = os.path.join(f, "output")
-            self.default_materials_dir = f
             try:
                 os.makedirs(f, exist_ok=True)
                 os.makedirs(self.default_output_dir, exist_ok=True)
@@ -8629,13 +9378,43 @@ class CPMovieApp(ctk.CTk):
             if hasattr(self, "set_entry_dir"):
                 self.set_entry_dir.delete(0, "end")
                 self.set_entry_dir.insert(0, f)
-            if hasattr(self, "set_entry_mat_dir") and self.set_entry_mat_dir != self.set_entry_dir:
-                self.set_entry_mat_dir.delete(0, "end")
-                self.set_entry_mat_dir.insert(0, f)
             self._save_app_settings()
             if hasattr(self, "lbl_settings_status"):
                 self.lbl_settings_status.configure(text="✓ 已更新下载目录并保存", text_color=COLOR_SUCCESS)
             self.show_toast(f"✅ 工作区目录已更新为: {f}")
+
+    def _on_change_cover_export_dir(self):
+        init_dir = self.get_cover_export_dir()
+        if not os.path.exists(init_dir):
+            init_dir = self.default_download_dir if os.path.exists(self.default_download_dir) else current_dir
+        f = filedialog.askdirectory(title="选择导出封面目录", initialdir=init_dir, parent=self)
+        if f:
+            self.default_cover_export_dir = f
+            self.default_materials_dir = f
+            try:
+                os.makedirs(f, exist_ok=True)
+            except Exception:
+                pass
+            if hasattr(self, "set_entry_cover_dir"):
+                self.set_entry_cover_dir.delete(0, "end")
+                self.set_entry_cover_dir.insert(0, f)
+            self._save_app_settings()
+            if hasattr(self, "lbl_settings_status"):
+                self.lbl_settings_status.configure(text="✓ 已更新导出封面目录并保存", text_color=COLOR_SUCCESS)
+            self.show_toast(f"✅ 导出封面目录已更新为: {f}")
+
+    def _on_open_cover_export_dir(self):
+        target = ""
+        if hasattr(self, "set_entry_cover_dir"):
+            target = self.set_entry_cover_dir.get().strip()
+        if not target:
+            target = self.get_cover_export_dir()
+        try:
+            os.makedirs(target, exist_ok=True)
+        except Exception:
+            pass
+        if target and os.path.exists(target):
+            os.startfile(target)
 
     def _on_save_app_settings_btn(self):
         """统一保存全局常规设置 + AI 模型配置"""
@@ -8644,10 +9423,18 @@ class CPMovieApp(ctk.CTk):
             if d:
                 self.default_download_dir = d
                 self.default_output_dir = os.path.join(d, "output")
-                self.default_materials_dir = d
                 try:
                     os.makedirs(d, exist_ok=True)
                     os.makedirs(self.default_output_dir, exist_ok=True)
+                except Exception:
+                    pass
+        if hasattr(self, "set_entry_cover_dir"):
+            cd = self.set_entry_cover_dir.get().strip()
+            if cd:
+                self.default_cover_export_dir = cd
+                self.default_materials_dir = cd
+                try:
+                    os.makedirs(cd, exist_ok=True)
                 except Exception:
                     pass
         self._save_app_settings()
